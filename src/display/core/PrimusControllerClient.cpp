@@ -1416,14 +1416,14 @@ void PrimusControllerClient::updateStockPidGains() {
         return;
     }
     if (_primusModel == PrimusModel::KD360S) {
-        // Well-damped KD360S pressure gains (softer Stage-3 Ki + mild Kd, paired with 100ms predictive brake)
-        const float highKi = (_pumpGainLevel == 0) ? 0.8f : ((_pumpGainLevel == 1) ? 1.2f : 1.6f);
-        _pidGains[0] = 2.0f;
-        _pidGains[1] = 0.7f;
-        _pidGains[2] = 0.25f;
-        _pidGains[3] = 2.0f;
+        // Stock KD360S pressure PID: primary (3.0, 0.8, 0.0), high-I (3.0, 1.0/2.0/3.0, 0.0)
+        const float highKi = (_pumpGainLevel == 0) ? 1.0f : ((_pumpGainLevel == 1) ? 2.0f : 3.0f);
+        _pidGains[0] = 3.0f;
+        _pidGains[1] = 0.8f;
+        _pidGains[2] = 0.0f;
+        _pidGains[3] = 3.0f;
         _pidGains[4] = highKi;
-        _pidGains[5] = 0.25f;
+        _pidGains[5] = 0.0f;
         return;
     }
     // Stock KD360X pressure PID: primary (3.0m, 1.0m, 0.0), high-I (3.0m, 6.0m, 0.0)
@@ -1440,7 +1440,7 @@ void PrimusControllerClient::configureStockPressurePid(uint32_t nowMs) {
     // + entry
     updateStockPidGains();
     const bool isManualPress = (_manualMode == ManualControlMode::Pressure || _manualMode == ManualControlMode::ConstPressure);
-    const uint32_t defaultSampleMs = (_primusModel == PrimusModel::KD360S) ? 100u : (isManualPress ? 200u : 300u);
+    const uint32_t defaultSampleMs = isManualPress ? 200u : 300u;
     const uint32_t sampleMs = _pidTuning.overrideEnabled ? static_cast<uint32_t>(_pidTuning.pressSampleMs) : defaultSampleMs;
     _pumpPid.setSampleTime(sampleMs);
     _pumpPid.setOutputLimits(0.0f, 100.0f);

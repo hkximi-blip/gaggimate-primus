@@ -922,17 +922,17 @@ void PrimusSettingsUI::setPidTunings(Controller *controller, float pressKp, floa
 }
 
 float PrimusSettingsUI::getPressKp() {
-    return g_pidOverride ? g_pressKp : ((g_primusModel == 1) ? 2.0f : 3.0f);
+    return g_pidOverride ? g_pressKp : 3.0f;
 }
 float PrimusSettingsUI::getPressKi() {
-    return g_pidOverride ? g_pressKi : ((g_primusModel == 1) ? 0.7f : 1.0f);
+    return g_pidOverride ? g_pressKi : ((g_primusModel == 1) ? 0.8f : 1.0f);
 }
 float PrimusSettingsUI::getPressKd() {
-    return g_pidOverride ? g_pressKd : ((g_primusModel == 1) ? 0.25f : 0.0f);
+    return g_pidOverride ? g_pressKd : 0.0f;
 }
 float PrimusSettingsUI::getPressHighKi() {
     if (g_pidOverride) return g_pressHighKi;
-    if (g_primusModel == 1) return (g_pumpGainLv == 0) ? 0.8f : ((g_pumpGainLv == 1) ? 1.2f : 1.6f);
+    if (g_primusModel == 1) return (g_pumpGainLv == 0) ? 1.0f : ((g_pumpGainLv == 1) ? 2.0f : 3.0f);
     return 6.0f;
 }
 float PrimusSettingsUI::getFlowKp() {
@@ -946,7 +946,7 @@ float PrimusSettingsUI::getFlowKd() {
 }
 float PrimusSettingsUI::getFlowMaxDuty() { return g_pidOverride ? g_flowMaxDuty : 100.0f; }
 uint16_t PrimusSettingsUI::getPressSampleMs() {
-    return g_pidOverride ? g_pressSampleMs : static_cast<uint16_t>((g_primusModel == 1) ? 100 : 300);
+    return g_pidOverride ? g_pressSampleMs : static_cast<uint16_t>(300);
 }
 uint16_t PrimusSettingsUI::getFlowSampleMs() {
     return g_pidOverride ? g_flowSampleMs : static_cast<uint16_t>((g_primusModel == 1) ? 250 : 500);
