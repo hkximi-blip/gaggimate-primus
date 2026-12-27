@@ -3,6 +3,8 @@
 #ifdef PRIMUS_BOARD
 
 #include "PrimusSettingsUI.h"
+#include <algorithm>
+#include <cstdio>
 #include <display/core/Controller.h>
 #include <lvgl.h>
 
@@ -253,6 +255,102 @@ void updateAlerts(Controller *controller, int mode) {
             lv_obj_center(okLbl);
         }
         s_prevFault = activeFault;
+    }
+
+    // On-screen top-layer modal during automatic boiler fill (highest safety priority)
+    static lv_obj_t *s_boilerFillBox = nullptr;
+    static lv_obj_t *s_boilerFillBar = nullptr;
+    static lv_obj_t *s_boilerFillStatusLbl = nullptr;
+    const bool showBoilerFill = primusClient && primusClient->isBoilerFilling() &&
+                                activeFault == FaultCode::None && !tankEmptyNow;
+    if (showBoilerFill) {
+        if (!s_boilerFillBox || !lv_obj_is_valid(s_boilerFillBox)) {
+            s_boilerFillBox = lv_obj_create(lv_layer_top());
+            lv_obj_set_size(s_boilerFillBox, 352, 212);
+            lv_obj_center(s_boilerFillBox);
+            lv_obj_set_style_bg_color(s_boilerFillBox, lv_color_hex(0x0f1b24), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(s_boilerFillBox, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_border_color(s_boilerFillBox, lv_color_hex(0x38bdf8), LV_PART_MAIN);
+            lv_obj_set_style_border_width(s_boilerFillBox, 3, LV_PART_MAIN);
+            lv_obj_set_style_radius(s_boilerFillBox, 20, LV_PART_MAIN);
+            lv_obj_clear_flag(s_boilerFillBox, LV_OBJ_FLAG_SCROLLABLE);
+
+            lv_obj_t *title = lv_label_create(s_boilerFillBox);
+            lv_label_set_text(title, LV_SYMBOL_REFRESH "  Auto-Filling Boiler");
+            lv_obj_set_style_text_color(title, lv_color_hex(0x38bdf8), LV_PART_MAIN);
+            lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 14);
+
+            lv_obj_t *body = lv_label_create(s_boilerFillBox);
+            lv_label_set_text(body, "Dry-boil protection; heating paused.\nStops automatically when full.");
+            lv_obj_set_style_text_align(body, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+            lv_obj_set_style_text_color(body, lv_color_white(), LV_PART_MAIN);
+            lv_obj_align(body, LV_ALIGN_TOP_MID, 0, 48);
+
+            s_boilerFillBar = lv_bar_create(s_boilerFillBox);
+            lv_obj_set_size(s_boilerFillBar, 276, 10);
+            lv_bar_set_range(s_boilerFillBar, 0, 100);
+            lv_obj_align(s_boilerFillBar, LV_ALIGN_TOP_MID, 0, 102);
+            lv_obj_set_style_bg_color(s_boilerFillBar, lv_color_hex(0x1e3342), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(s_boilerFillBar, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_radius(s_boilerFillBar, 5, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(s_boilerFillBar, lv_color_hex(0x38bdf8), LV_PART_INDICATOR);
+            lv_obj_set_style_radius(s_boilerFillBar, 5, LV_PART_INDICATOR);
+
+            s_boilerFillStatusLbl = lv_label_create(s_boilerFillBox);
+            lv_label_set_text(s_boilerFillStatusLbl, "Filled 0 ml  |  0 / 30 s");
+            lv_obj_set_style_text_color(s_boilerFillStatusLbl, lv_color_hex(0xbae6fd), LV_PART_MAIN);
+            lv_obj_align(s_boilerFillStatusLbl, LV_ALIGN_TOP_MID, 0, 122);
+
+            lv_obj_t *skipBtn = lv_btn_create(s_boilerFillBox);
+            lv_obj_set_size(skipBtn, 196, 36);
+            lv_obj_align(skipBtn, LV_ALIGN_BOTTOM_MID, 0, -10);
+            lv_obj_set_style_radius(skipBtn, 18, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(skipBtn, lv_color_hex(0x1e3a4c), LV_PART_MAIN);
+            lv_obj_set_style_border_color(skipBtn, lv_color_hex(0x38bdf8), LV_PART_MAIN);
+            lv_obj_set_style_border_width(skipBtn, 1, LV_PART_MAIN);
+            lv_obj_add_event_cb(
+                skipBtn,
+                [](lv_event_t *e) {
+                    auto *ctrl = static_cast<Controller *>(lv_event_get_user_data(e));
+                    if (ctrl && ctrl->getClientController()) {
+                        ctrl->getClientController()->confirmBoilerFilledManually();
+                    }
+                    if (s_boilerFillBox && lv_obj_is_valid(s_boilerFillBox)) {
+                        lv_obj_del(s_boilerFillBox);
+                    }
+                    s_boilerFillBox = nullptr;
+                    s_boilerFillBar = nullptr;
+                    s_boilerFillStatusLbl = nullptr;
+                },
+                LV_EVENT_CLICKED, controller);
+            lv_obj_t *skipLbl = lv_label_create(skipBtn);
+            lv_label_set_text(skipLbl, "Water Flowing, Skip");
+            lv_obj_set_style_text_color(skipLbl, lv_color_hex(0xe0f2fe), LV_PART_MAIN);
+            lv_obj_center(skipLbl);
+        }
+
+        const uint32_t elapsedMs = primusClient->getBoilerFillElapsedMs();
+        const uint32_t maxMs = primusClient->getBoilerFillMaxMs();
+        const float fillMl = primusClient->getBoilerFillVolumeMl();
+        const int pct = (maxMs > 0) ? std::clamp(static_cast<int>((elapsedMs * 100u) / maxMs), 0, 100) : 0;
+        if (s_boilerFillBar && lv_obj_is_valid(s_boilerFillBar)) {
+            lv_bar_set_value(s_boilerFillBar, pct, LV_ANIM_OFF);
+        }
+        if (s_boilerFillStatusLbl && lv_obj_is_valid(s_boilerFillStatusLbl)) {
+            char fillBuf[48];
+            std::snprintf(fillBuf, sizeof(fillBuf), "Filled %.0f ml  |  %lu / %lu s",
+                          static_cast<double>(fillMl),
+                          static_cast<unsigned long>(elapsedMs / 1000u),
+                          static_cast<unsigned long>(maxMs / 1000u));
+            lv_label_set_text(s_boilerFillStatusLbl, fillBuf);
+        }
+    } else if (s_boilerFillBox) {
+        if (lv_obj_is_valid(s_boilerFillBox)) {
+            lv_obj_del(s_boilerFillBox);
+        }
+        s_boilerFillBox = nullptr;
+        s_boilerFillBar = nullptr;
+        s_boilerFillStatusLbl = nullptr;
     }
 
     // Post-brew paddle reset reminder: if profile finished while paddle is still pushed forward,

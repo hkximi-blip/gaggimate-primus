@@ -253,6 +253,37 @@ class PrimusControllerClient {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         return _boilerFilling;
     }
+    uint32_t getBoilerFillElapsedMs() const {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        return _boilerFillActiveMs;
+    }
+    uint32_t getBoilerFillMaxMs() const {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        return (_primusModel == PrimusModel::KD360S) ? 30000u : 90000u;
+    }
+    float getBoilerFillVolumeMl() const {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (!_boilerFilling && !_boilerFillPaused) {
+            return 0.0f;
+        }
+        const uint16_t curSegmentPulses = (_flowPulses >= _boilerFillStartPulses)
+                                              ? static_cast<uint16_t>(_flowPulses - _boilerFillStartPulses)
+                                              : _flowPulses;
+        return static_cast<float>(_boilerFillAccumPulses + curSegmentPulses) * (2000.0f / 2050.0f);
+    }
+    void confirmBoilerFilledManually() {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        if (_boilerFilling || _boilerFillPaused) {
+            _boilerFilling = false;
+            _boilerFillPaused = false;
+            _boilerFilled = true;
+            _coldBootFillCheckDone = true;
+            _boilerLowSinceMs = 0;
+            _boilerFullSinceMs = 0;
+            ESP_LOGW("PrimusClient", "Boiler fill skipped by user confirmation (adc=%u, T=%uC)",
+                     _waterLevelAdc, _boilerTempC);
+        }
+    }
     bool hasBoilerWordMagicBypass() const {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         return _boilerWordMagicBypass;
