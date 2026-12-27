@@ -1447,7 +1447,7 @@ void PrimusControllerClient::configureStockPressurePid(uint32_t nowMs) {
     _pumpPid.output = static_cast<float>(_lastPumpDuty);
     _pumpPid.setMode(false, _pressureBar, nowMs);
     _pumpPid.setMode(true, _pressureBar, nowMs);
-    _pumpPid.setDeadband((_primusModel == PrimusModel::KD360S) ? 0.12f : 0.10f);
+    _pumpPid.setDeadband(0.10f);
     _pumpPid.setOutputSum(static_cast<float>(_lastPumpDuty));
     _pumpPid.setTunings(_pidGains[0], _pidGains[1], _pidGains[2]);
     _flowCapPid.reset();
@@ -1995,47 +1995,96 @@ void PrimusControllerClient::sendTxPacket() {
     const float steamT = static_cast<float>(_steamTempC);
 
     bool boilerHeaterOn = false;
+    uint8_t effectiveBoilerDuty = tx[11];
     if (boilerHeaterAllowed && _boilerTempC < 102 && _boilerTempC < 213) {
         if (brewActive) {
-            if (!is360s && _thermalPid.boilerFf <= 0.0f) {
-                // Stock KD360X flow-stepped brew feedforward in 7000ms SSR window:
-                // <target-2C: 100%; <=target+1C: 10% (<1.5), 20% (<2.0), 60% (<4.0), 80% (<6.0), 100% (>=6.0 ml/s)
-                if (boilerT < (boilerTargetComp - 2.0f)) {
+            if (is360s) {
+                // KD360S-specific thermodynamic energy-balance boiler controller:
+                // - ~500mL saturated boiler has ~45mL plug-flow delay to top NTC.
+                // - Heating cold intake (~22C -> 93C, dT~71C) takes ~297 W/(ml/s) => ~24.8% duty per ml/s on ~1200W heater.
+                // - Use finer 2000ms SSR window during brew to minimize stratification & local boiling at low flow (1 ml/s).
+                const uint32_t brewPwmPct = ((now % 2000u) * 100u) / 2000u;
+                const float errC = boilerTargetComp - boilerT;
+                const float ffPerMl = (_thermalPid.boilerFf > 0.0f) ? _thermalPid.boilerFf : 24.0f;
+                if (errC > 1.5f) {
+                    // >1.5C below target: full power rapid recovery
+                    effectiveBoilerDuty = 100;
                     boilerHeaterOn = true;
-                } else if (boilerT <= (boilerTargetComp + 1.0f)) {
-                    if (_flowMlS < 1.5f) {
-                        boilerHeaterOn = (pwmPhaseMs < 700u);
-                    } else if (_flowMlS < 2.0f) {
-                        boilerHeaterOn = (pwmPhaseMs < 1400u);
-                    } else if (_flowMlS < 4.0f) {
-                        boilerHeaterOn = (pwmPhaseMs < 4200u);
-                    } else if (_flowMlS < 6.0f) {
-                        boilerHeaterOn = (pwmPhaseMs < 5600u);
-                    } else {
-                        boilerHeaterOn = true;
-                    }
+                } else if (errC > 0.0f) {
+                    // Within [target-1.5C, target): continuous energy-balance duty = Q*ff + P*errC
+                    const float brewDuty = std::clamp(_flowMlS * ffPerMl + errC * 20.0f, 0.0f, 100.0f);
+                    effectiveBoilerDuty = static_cast<uint8_t>(brewDuty + 0.5f);
+                    boilerHeaterOn = (effectiveBoilerDuty > 1u && brewPwmPct < effectiveBoilerDuty);
+                } else if (errC >= -0.05f && _flowMlS >= 2.5f && _shotWaterMl >= 15.0f) {
+                    // Pre-compensate ~45mL bottom-to-top NTC lag ONLY under heavy cold-water draw (>=2.5 ml/s),
+                    // never at slow 1-2 ml/s flows (prevents stratification overshoot).
+                    const float preDuty = std::clamp(_flowMlS * (ffPerMl * 0.85f), 0.0f, 80.0f);
+                    effectiveBoilerDuty = static_cast<uint8_t>(preDuty + 0.5f);
+                    boilerHeaterOn = (brewPwmPct < effectiveBoilerDuty);
+                } else {
+                    // Above target (or slow flow at target): hard OFF on BOTH tx[14] and tx[11]
+                    effectiveBoilerDuty = 0;
+                    boilerHeaterOn = false;
                 }
             } else {
-                // Stock KD360S (or user-configured boilerFf): bypass slow PID window during brew to prevent temp droop
-                const bool allowEq = (_flowMlS > 0.2f && _thermalPid.boilerFf > 0.0f);
-                boilerHeaterOn = allowEq ? (boilerT <= boilerTargetComp) : (boilerT < boilerTargetComp);
+                // KD360X thermoblock: low thermal mass, fast flow-stepped or PID+FF response
+                if (boilerT < (boilerTargetComp - 1.5f)) {
+                    effectiveBoilerDuty = 100;
+                    boilerHeaterOn = true;
+                } else if (boilerT < boilerTargetComp) {
+                    if (_thermalPid.boilerFf > 0.0f) {
+                        boilerHeaterOn = (tx[11] > 0 && pwmPhasePct < tx[11]);
+                    } else if (_flowMlS < 1.5f) {
+                        effectiveBoilerDuty = 10;
+                        boilerHeaterOn = (pwmPhaseMs < 700u);
+                    } else if (_flowMlS < 2.0f) {
+                        effectiveBoilerDuty = 20;
+                        boilerHeaterOn = (pwmPhaseMs < 1400u);
+                    } else if (_flowMlS < 4.0f) {
+                        effectiveBoilerDuty = 60;
+                        boilerHeaterOn = (pwmPhaseMs < 4200u);
+                    } else if (_flowMlS < 6.0f) {
+                        effectiveBoilerDuty = 80;
+                        boilerHeaterOn = (pwmPhaseMs < 5600u);
+                    } else {
+                        effectiveBoilerDuty = 100;
+                        boilerHeaterOn = true;
+                    }
+                } else {
+                    effectiveBoilerDuty = 0;
+                    boilerHeaterOn = false;
+                }
             }
         } else if (boilerT < (boilerTargetComp - 3.0f)) {
             // Stock: full-power rapid preheat when >3C below setpoint
+            effectiveBoilerDuty = 100;
             boilerHeaterOn = true;
         } else if (boilerT < boilerTargetComp) {
             boilerHeaterOn = (tx[11] > 0 && pwmPhasePct < tx[11]);
+        } else {
+            effectiveBoilerDuty = 0;
+            boilerHeaterOn = false;
         }
+    } else {
+        effectiveBoilerDuty = 0;
+    }
+    tx[11] = effectiveBoilerDuty;
+    if (effectiveBoilerDuty == 0 && boilerT >= boilerTargetComp) {
+        _boilerTempPid.outputSum = std::min(_boilerTempPid.outputSum, 15.0f);
     }
 
     bool groupHeaterOn = false;
     if (groupHeaterAllowed && _groupTempC < 105 && _groupTempC < 213) {
         if (brewActive && groupT < (groupTargetComp - 1.0f)) {
-            // Stockd..6: direct full power during brew when >1C below setpoint
+            // Direct full power during brew when >1C below setpoint
             groupHeaterOn = true;
         } else if (groupT < groupTargetComp || (brewActive && _flowMlS > 0.2f && _thermalPid.groupFf > 0.0f && groupT <= groupTargetComp)) {
             groupHeaterOn = (tx[12] > 0 && pwmPhasePct < tx[12]);
+        } else {
+            tx[12] = 0;
         }
+    } else {
+        tx[12] = 0;
     }
 
     if (!is360s) {
