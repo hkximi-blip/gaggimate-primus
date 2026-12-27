@@ -3,15 +3,9 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
-#include <Preferences.h>
 #include <algorithm>
 #include <cstdio>
 #include <mutex>
-#if !defined(GAGGIMATE_SIM)
-#include <esp_log.h>
-#include <nvs.h>
-#include <nvs_flash.h>
-#endif
 #include <display/core/Controller.h>
 #include <display/core/process/BrewProcess.h>
 #include <display/ui/default/eez/images.h>
@@ -627,24 +621,6 @@ bool loadPrimusSettingsFromFs() {
     return true;
 }
 
-void clearLegacyNvsNamespace(const char *ns) {
-#if !defined(GAGGIMATE_SIM)
-    nvs_iterator_t it = nvs_entry_find(NVS_DEFAULT_PART_NAME, ns, NVS_TYPE_ANY);
-    if (it == nullptr) {
-        return;
-    }
-    nvs_release_iterator(it);
-    Preferences prefs;
-    if (prefs.begin(ns, false)) {
-        prefs.clear();
-        prefs.end();
-        ESP_LOGI("PrimusSettings", "Cleared legacy NVS namespace '%s' to preserve 20KB factory NVS", ns);
-    }
-#else
-    (void)ns;
-#endif
-}
-
 void onSaveClicked(lv_event_t *) {
     if (g_modelPref == 1 || g_modelPref == 2) {
         g_primusModel = (g_modelPref == 2) ? 1 : 0;
@@ -682,45 +658,9 @@ lv_obj_t *makeSettingRow(lv_obj_t *parent, int y, lv_coord_t w, const char *titl
 
 void PrimusSettingsUI::loadAndApply(Controller *controller) {
     g_ctrl = controller;
-    bool fsReady = loadPrimusSettingsFromFs();
-    if (!fsReady) {
-        // First boot after migrating off NVS: import any existing "primus" keys from factory NVS.
-        Preferences prefs;
-        if (prefs.begin("primus", true)) {
-            g_steamLv = std::clamp<uint8_t>(prefs.getUChar("steam_lv", 4), 1, 7);
-            g_pumpGainLv = std::min<uint8_t>(prefs.getUChar("pump_gain", 2), 2);
-            g_maxBrewSec = std::min<uint16_t>(prefs.getUShort("max_brew_s", 180), 3600);
-            g_flowLimit = prefs.getBool("flow_lim", true);
-            g_sleepMin = std::min<uint16_t>(prefs.getUShort("sleep_m", 30), 240);
-            g_cleanShots = std::min<uint16_t>(prefs.getUShort("clean_s", 100), 1000);
-            g_modelPref = prefs.getUChar("model_pref", 0);
-            if (g_modelPref > 2) {
-                g_modelPref = 0;
-            }
-            g_primusModel = prefs.getUChar("model", 0) == 1 ? 1 : 0;
-            g_pidOverride = prefs.getBool("pid_ovr", false);
-            const bool is360s = (g_primusModel == 1);
-            g_pressKp = prefs.getFloat("p_kp", 3.0f);
-            g_pressKi = prefs.getFloat("p_ki", is360s ? 0.8f : 1.0f);
-            g_pressKd = prefs.getFloat("p_kd", 0.0f);
-            g_pressHighKi = prefs.getFloat("p_hki", is360s ? 3.0f : 6.0f);
-            g_flowKp = prefs.getFloat("f_kp", is360s ? 2.0f : 3.0f);
-            g_flowKi = prefs.getFloat("f_ki", is360s ? 4.0f : 3.0f);
-            g_flowKd = prefs.getFloat("f_kd", is360s ? 0.05f : 0.15f);
-            g_flowMaxDuty = prefs.getFloat("f_max", is360s ? 60.0f : 100.0f);
-            g_pressSampleMs = prefs.getUShort("p_ms", 300);
-            g_flowSampleMs = prefs.getUShort("f_ms", 500);
-            g_txIntervalMs = prefs.getUShort("tx_ms", 100);
-            prefs.end();
-        }
-        fsReady = savePrimusSettingsToFs();
+    if (!loadPrimusSettingsFromFs()) {
+        savePrimusSettingsToFs();
     }
-    if (fsReady) {
-        // Free legacy NVS entries (~32+ entries) so the tight 20KB factory NVS never fills up
-        // and blocks stock KD360S_OTA / KD360X_OTA SoftAP startup.
-        clearLegacyNvsNamespace("primus");
-    }
-    clearLegacyNvsNamespace("primus_pet");
 
     if (controller && controller->getSettings().getStandbyTimeout() > 0 &&
         controller->getSettings().getStandbyTimeout() < 60000) {
