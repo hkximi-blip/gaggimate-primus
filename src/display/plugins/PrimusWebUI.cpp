@@ -581,6 +581,9 @@ void handleSettingsPost(AsyncWebServerRequest *request, Controller *controller, 
     if (request->hasArg("primusFlowLimit")) {
         PrimusSettingsUI::setFlowLimit(controller, parseBoolArg(request->arg("primusFlowLimit")));
     }
+    if (request->hasArg("primusFlowLimitMax")) {
+        PrimusSettingsUI::setFlowLimitMax(controller, request->arg("primusFlowLimitMax").toFloat());
+    }
     if (request->hasArg("primusSleepMin")) {
         PrimusSettingsUI::setSleepMin(
             controller, static_cast<uint16_t>(constrain(request->arg("primusSleepMin").toInt(), 0, 240)));
@@ -609,6 +612,7 @@ void appendSettingsJson(JsonDocument &doc) {
     doc["pumpGainLevel"] = PrimusSettingsUI::getPumpGainLevel();
     doc["primusMaxBrewSec"] = PrimusSettingsUI::getMaxBrewSec();
     doc["primusFlowLimit"] = PrimusSettingsUI::getFlowLimit();
+    doc["primusFlowLimitMax"] = PrimusSettingsUI::getFlowLimitMax();
     doc["primusSleepMin"] = PrimusSettingsUI::getSleepMin();
     doc["primusCleanShots"] = PrimusSettingsUI::getCleanShots();
 }

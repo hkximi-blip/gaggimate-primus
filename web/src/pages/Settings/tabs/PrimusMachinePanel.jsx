@@ -343,6 +343,32 @@ export function PrimusMachinePanel({ formData, onChange, setField }) {
               </Trans>
             </p>
           </div>
+
+          <SettingsFormField
+            label={<Trans>Flow Limit Cap</Trans>}
+            htmlFor='primusFlowLimitMax'
+            help={
+              <Trans>
+                Maximum flow rate when Flow Limit Protection is enabled (0.1–10.0 ml/s, default 6.0)
+              </Trans>
+            }
+          >
+            <div className='input-group flex items-center gap-2'>
+              <input
+                id='primusFlowLimitMax'
+                name='primusFlowLimitMax'
+                type='number'
+                min={0.1}
+                max={10}
+                step='any'
+                disabled={!(formData.primusFlowLimit ?? true)}
+                className='input input-bordered w-full'
+                value={formData.primusFlowLimitMax ?? 6.0}
+                onChange={onChange('primusFlowLimitMax')}
+              />
+              <span className='text-base-content/70 shrink-0 text-sm'>ml/s</span>
+            </div>
+          </SettingsFormField>
         </div>
 
         <details className='border-base-content/10 mt-5 border-t pt-4'>

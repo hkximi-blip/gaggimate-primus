@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <mutex>
 #include <display/core/Controller.h>
@@ -36,6 +37,7 @@ uint8_t g_steamLv = 4;       // 1..7 lv (KD360X/KD360S pulse table)
 uint8_t g_pumpGainLv = 2;    // KD360X: 0=0.4x, 1=0.7x, 2=1.0x; KD360S: Ki 1.0/2.0/3.0
 uint16_t g_maxBrewSec = 180; // 60, 120, 180, 300, 600, 0=Unlimited
 bool g_flowLimit = true;
+float g_flowLimitMax = 6.0f; // 1.0..10.0 ml/s
 uint16_t g_sleepMin = 30;    // 0=Off, 15, 30, 60
 uint16_t g_cleanShots = 100; // 0=Off, 50, 100, 200
 uint8_t g_modelPref = 0;     // 0=Auto (NVS MachineInfo), 1=KD360X, 2=KD360S
@@ -95,6 +97,7 @@ void applyToController(Controller *ctrl) {
         client->setPumpGainLevel(g_pumpGainLv);
         client->setManualBrewMaxSec(g_maxBrewSec);
         client->setWaterFlowLimit(g_flowLimit);
+        client->setWaterFlowLimitMax(g_flowLimitMax);
         ctrl->getSettings().setTargetSteamTemp(static_cast<int>(client->getSteamIdleTargetC()));
     } else {
         ctrl->getSettings().setTargetSteamTemp(175);
@@ -152,8 +155,14 @@ void refreshLabels() {
         }
     }
     if (g_flowValLbl) {
-        lv_label_set_text(g_flowValLbl, g_flowLimit ? "On" : "Off");
-        lv_obj_set_style_text_color(g_flowValLbl, g_flowLimit ? lv_color_hex(0x2ecc71) : lv_color_hex(0xaaaaaa), LV_PART_MAIN);
+        if (!g_flowLimit) {
+            lv_label_set_text(g_flowValLbl, "Off");
+            lv_obj_set_style_text_color(g_flowValLbl, lv_color_hex(0xaaaaaa), LV_PART_MAIN);
+        } else {
+            std::snprintf(buf, sizeof(buf), "%.1f ml/s", g_flowLimitMax);
+            lv_label_set_text(g_flowValLbl, buf);
+            lv_obj_set_style_text_color(g_flowValLbl, lv_color_hex(0x2ecc71), LV_PART_MAIN);
+        }
     }
     if (g_sleepValLbl) {
         if (g_sleepMin == 0) {
@@ -201,7 +210,20 @@ void onMaxBrewCycle(lv_event_t *) {
     refreshLabels();
 }
 void onFlowToggle(lv_event_t *) {
-    g_flowLimit = !g_flowLimit;
+    // Cycle: Off -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 ml/s -> Off (1 ml/s step)
+    if (!g_flowLimit) {
+        g_flowLimit = true;
+        g_flowLimitMax = 4.0f;
+    } else {
+        const float nextVal = std::floor(g_flowLimitMax + 0.001f) + 1.0f;
+        if (nextVal < 4.0f) {
+            g_flowLimitMax = 4.0f;
+        } else if (nextVal <= 10.0f) {
+            g_flowLimitMax = nextVal;
+        } else {
+            g_flowLimit = false;
+        }
+    }
     refreshLabels();
 }
 void onSleepCycle(lv_event_t *) {
@@ -553,6 +575,7 @@ bool savePrimusSettingsToFs() {
     doc["pump_gain"] = g_pumpGainLv;
     doc["max_brew_s"] = g_maxBrewSec;
     doc["flow_lim"] = g_flowLimit;
+    doc["flow_max"] = g_flowLimitMax;
     doc["sleep_m"] = g_sleepMin;
     doc["clean_s"] = g_cleanShots;
     doc["model_pref"] = g_modelPref;
@@ -598,6 +621,7 @@ bool loadPrimusSettingsFromFs() {
     g_pumpGainLv = std::min<uint8_t>(doc["pump_gain"] | 2, 2);
     g_maxBrewSec = std::min<uint16_t>(doc["max_brew_s"] | 180, 3600);
     g_flowLimit = doc["flow_lim"] | true;
+    g_flowLimitMax = std::clamp(doc["flow_max"] | 6.0f, 0.1f, 10.0f);
     g_sleepMin = std::min<uint16_t>(doc["sleep_m"] | 30, 240);
     g_cleanShots = std::min<uint16_t>(doc["clean_s"] | 100, 1000);
     g_modelPref = doc["model_pref"] | 0;
@@ -870,6 +894,14 @@ void PrimusSettingsUI::setFlowLimit(Controller *controller, bool enabled) {
     refreshLabels();
 }
 bool PrimusSettingsUI::getFlowLimit() { return g_flowLimit; }
+
+void PrimusSettingsUI::setFlowLimitMax(Controller *controller, float mlS) {
+    g_flowLimitMax = std::clamp(mlS, 0.1f, 10.0f);
+    savePrimusSettingsToFs();
+    applyToController(controller ? controller : g_ctrl);
+    refreshLabels();
+}
+float PrimusSettingsUI::getFlowLimitMax() { return g_flowLimitMax; }
 
 void PrimusSettingsUI::setSleepMin(Controller *controller, uint16_t min) {
     g_sleepMin = (min > 240) ? 240 : min;

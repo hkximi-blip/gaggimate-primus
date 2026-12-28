@@ -306,6 +306,13 @@ class PrimusControllerClient {
         _waterFlowLimit = enabled;
     }
     bool getWaterFlowLimit() const { return _waterFlowLimit; }
+    void setWaterFlowLimitMax(float mlS) {
+        std::lock_guard<std::recursive_mutex> lock(_stateMutex);
+        const float clamped = std::clamp(mlS, 0.1f, 10.0f);
+        _waterFlowLimitMax = clamped;
+        _manualFlowCap = clamped;
+    }
+    float getWaterFlowLimitMax() const { return _waterFlowLimitMax; }
     void setManualBrewMaxSec(uint16_t sec) {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
         _manualBrewMaxSec = sec;
@@ -796,6 +803,7 @@ class PrimusControllerClient {
     bool _waterFlowLimit = true;
     uint16_t _manualBrewMaxSec = 180; // 0 = unlimited (3600s), default 180s
     bool _manualPreinfusionActive = false;
+    float _waterFlowLimitMax = 6.0f;  // Configurable water flow limit cap (ml/s)
     float _manualFlowCap = 6.0f;      // Anti-surge flow guard (ml/s) for manual pressure mode (0 = off)
     int _manualQuantizedStep = 0;     // 0.1-unit quantized step (0..90 for 0..9bar, 0..80 for 0..8ml/s)
     bool _manualTouchControl = false; // True while user controls manual target via touchscreen arc

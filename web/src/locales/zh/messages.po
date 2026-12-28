@@ -7063,3 +7063,11 @@ msgstr "手机需要与咖啡机处于同一 Wi-Fi 网络。"
 #: src/pages/ShotAnalyzer/components/EmptyState.jsx
 msgid "Your saved shots and profiles directly from the GaggiMate internal storage."
 msgstr "直接来自 GaggiMate 内部存储的已保存萃取和曲线。"
+
+#: src/pages/Settings/tabs/PrimusMachinePanel.jsx
+msgid "Flow Limit Cap"
+msgstr "流量限制上限"
+
+#: src/pages/Settings/tabs/PrimusMachinePanel.jsx
+msgid "Maximum flow rate when Flow Limit Protection is enabled (0.1–10.0 ml/s, default 6.0)"
+msgstr "开启流量限制保护时的最大流速上限（0.1–10.0 ml/s，任意数值可调，默认 6.0）"

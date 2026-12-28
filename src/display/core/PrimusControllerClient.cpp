@@ -1567,7 +1567,7 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
         desiredLoop = ActiveInnerLoop::Flow;
         targetF = _constFlowTarget;
         if (_waterFlowLimit) {
-            targetF = std::min(targetF, 6.0f);
+            targetF = std::min(targetF, _waterFlowLimitMax);
         }
     } else if (_pumpMode == PumpControlMode::Pressure) {
         desiredLoop = ActiveInnerLoop::Pressure;
@@ -1579,7 +1579,7 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
         desiredLoop = ActiveInnerLoop::Flow;
         targetF = _targetFlow;
         if (_waterFlowLimit) {
-            targetF = std::min(targetF, 6.0f);
+            targetF = std::min(targetF, _waterFlowLimitMax);
         }
         if (_targetPressure > 0.1f) {
             flowPressureCap = _targetPressure;
@@ -1830,7 +1830,7 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
     _softLimiterActive = false;
     // Direct power fallback (open-loop % power)
     float duty = _pumpPower;
-    if (_waterFlowLimit && _flowMlS > 6.0f && _manualMode == ManualControlMode::Off) {
+    if (_waterFlowLimit && _flowMlS > _waterFlowLimitMax && _manualMode == ManualControlMode::Off) {
         duty = std::min(duty, 45.0f);
     }
     return static_cast<uint8_t>(std::clamp(duty + 0.5f, 0.0f, 100.0f));

@@ -20,6 +20,8 @@ class PrimusSettingsUI {
     static uint16_t getMaxBrewSec();
     static void setFlowLimit(Controller *controller, bool enabled);
     static bool getFlowLimit();
+    static void setFlowLimitMax(Controller *controller, float mlS);
+    static float getFlowLimitMax();
     static void setSleepMin(Controller *controller, uint16_t min);
     static uint16_t getSleepMin();
     static void setCleanShots(Controller *controller, uint16_t shots);
