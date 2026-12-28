@@ -178,11 +178,6 @@ void Controller::connect() {
 
     updateLastAction();
     initialized = true;
-#ifdef PRIMUS_BOARD
-    if (settings.isSetupDone()) {
-        deactivateStandby();
-    }
-#endif
 }
 
 #if !defined(GAGGIMATE_HEADLESS) && !defined(GAGGIMATE_SIM)
