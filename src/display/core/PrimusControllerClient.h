@@ -133,7 +133,7 @@ class PrimusControllerClient {
         uint8_t pumpDuty;
         uint8_t boilerTempC;
     };
-    static constexpr size_t MAX_SHOT_SAMPLES = 360; // 90s @ 250ms = 5040 bytes static RAM
+    static constexpr size_t MAX_SHOT_SAMPLES = 450; // 90s @ 200ms = 6300 bytes static RAM
 
     size_t getLastShotSampleCount() const {
         std::lock_guard<std::recursive_mutex> lock(_stateMutex);
@@ -796,7 +796,7 @@ class PrimusControllerClient {
     bool _waterFlowLimit = true;
     uint16_t _manualBrewMaxSec = 180; // 0 = unlimited (3600s), default 180s
     bool _manualPreinfusionActive = false;
-    float _manualFlowCap = 4.5f;      // Anti-surge flow guard (ml/s) for manual pressure mode (0 = off)
+    float _manualFlowCap = 6.0f;      // Anti-surge flow guard (ml/s) for manual pressure mode (0 = off)
     int _manualQuantizedStep = 0;     // 0.1-unit quantized step (0..90 for 0..9bar, 0..80 for 0..8ml/s)
     bool _manualTouchControl = false; // True while user controls manual target via touchscreen arc
     float _lastManualTargetP = 0.0f;
@@ -823,6 +823,8 @@ class PrimusControllerClient {
     PrimusShotSample _shotRecBuf[MAX_SHOT_SAMPLES]{};
     size_t _shotRecCount = 0;
     bool _shotRecActive = false;
+    bool _shotRecHasProfiledShot = false;
+    bool _shotRecSkipCurrent = false;
     uint32_t _shotRecStartMs = 0;
     uint32_t _shotRecLastMs = 0;
     bool _rxReplyPending = false;

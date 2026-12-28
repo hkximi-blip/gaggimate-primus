@@ -1567,7 +1567,7 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
         desiredLoop = ActiveInnerLoop::Flow;
         targetF = _constFlowTarget;
         if (_waterFlowLimit) {
-            targetF = std::min(targetF, 3.5f);
+            targetF = std::min(targetF, 6.0f);
         }
     } else if (_pumpMode == PumpControlMode::Pressure) {
         desiredLoop = ActiveInnerLoop::Pressure;
@@ -1579,7 +1579,7 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
         desiredLoop = ActiveInnerLoop::Flow;
         targetF = _targetFlow;
         if (_waterFlowLimit) {
-            targetF = std::min(targetF, 3.5f);
+            targetF = std::min(targetF, 6.0f);
         }
         if (_targetPressure > 0.1f) {
             flowPressureCap = _targetPressure;
@@ -1672,8 +1672,10 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
         // Parallel closed-loop flow-cap override (bumpless min-selector):
         // Pressure PID tracks targetP while an independent Flow PID tracks pressureFlowCap using the real flowmeter.
         // Taking min(pressureDuty, flowDuty) with mutual anti-windup eliminates both 15%-floor surges and bang-bang chatter.
+        // Avoid double-differentiating dP/dt when user enables non-zero pressKd: feed raw _pressureBar instead of pCtrl.
+        const float pidPressInput = (_pumpPid.dispKd > 1e-4f) ? _pressureBar : pCtrl;
         _pumpPid.setOutputLimits(0.0f, 100.0f);
-        _pumpPid.compute(targetP, pCtrl, nowMs);
+        _pumpPid.compute(targetP, pidPressInput, nowMs);
         float duty = std::clamp(_pumpPid.output, 0.0f, 100.0f);
 
         if (pressureFlowCap > 0.05f) {
@@ -1828,7 +1830,7 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
     _softLimiterActive = false;
     // Direct power fallback (open-loop % power)
     float duty = _pumpPower;
-    if (_waterFlowLimit && _flowMlS > 3.8f && _manualMode == ManualControlMode::Off) {
+    if (_waterFlowLimit && _flowMlS > 6.0f && _manualMode == ManualControlMode::Off) {
         duty = std::min(duty, 45.0f);
     }
     return static_cast<uint8_t>(std::clamp(duty + 0.5f, 0.0f, 100.0f));
@@ -2266,27 +2268,41 @@ void PrimusControllerClient::sendTxPacket() {
     tx[35] = sum;
     tx[36] = static_cast<uint8_t>(sum ^ 0xFF);
 
-    // Record lightweight 250ms last-shot telemetry (including pumpDuty%) into static 5KB buffer
-    if (userPumpOn && !_boilerFilling) {
-        if (!_shotRecActive) {
-            _shotRecActive = true;
-            _shotRecCount = 0;
-            _shotRecStartMs = now;
-            _shotRecLastMs = 0;
+    // Record full brew-lifecycle telemetry (200ms, including pumpDuty%) into static buffer:
+    // - Keyed on brewActive (brew valve open) instead of userPumpOn so Bloom phases (pump=0) never split/wipe the shot.
+    // - Protects a saved profiled/manual shot from being overwritten by a post-shot open-loop flush.
+    const bool isOpenLoopFlush = (_pumpMode == PumpControlMode::Power && _manualMode == ManualControlMode::Off &&
+                                  _targetPressure <= 0.1f && _targetFlow <= 0.05f);
+    if (brewActive) {
+        if (!_shotRecActive && !_shotRecSkipCurrent) {
+            if (isOpenLoopFlush && _shotRecHasProfiledShot) {
+                _shotRecSkipCurrent = true;
+            } else {
+                _shotRecActive = true;
+                _shotRecCount = 0;
+                _shotRecStartMs = now;
+                _shotRecLastMs = 0;
+            }
         }
-        if (_shotRecCount < MAX_SHOT_SAMPLES && (_shotRecCount == 0 || (now - _shotRecLastMs) >= 250u)) {
-            _shotRecLastMs = now;
-            auto &rec = _shotRecBuf[_shotRecCount++];
-            rec.tMs = now - _shotRecStartMs;
-            rec.pressureCenti = static_cast<uint16_t>(std::clamp(_pressureBar, 0.0f, 20.0f) * 100.0f + 0.5f);
-            rec.flowCenti = static_cast<uint16_t>(std::clamp(_flowMlS, 0.0f, 25.0f) * 100.0f + 0.5f);
-            rec.targetPressureCenti = static_cast<uint16_t>(std::clamp(_targetPressure, 0.0f, 20.0f) * 100.0f + 0.5f);
-            rec.targetFlowCenti = static_cast<uint16_t>(std::clamp(_targetFlow, 0.0f, 25.0f) * 100.0f + 0.5f);
-            rec.pumpDuty = _lastPumpDuty;
-            rec.boilerTempC = _boilerTempC;
+        if (_shotRecActive) {
+            if (!isOpenLoopFlush) {
+                _shotRecHasProfiledShot = true;
+            }
+            if (_shotRecCount < MAX_SHOT_SAMPLES && (_shotRecCount == 0 || (now - _shotRecLastMs) >= 200u)) {
+                _shotRecLastMs = now;
+                auto &rec = _shotRecBuf[_shotRecCount++];
+                rec.tMs = now - _shotRecStartMs;
+                rec.pressureCenti = static_cast<uint16_t>(std::clamp(_pressureBar, 0.0f, 20.0f) * 100.0f + 0.5f);
+                rec.flowCenti = static_cast<uint16_t>(std::clamp(_flowMlS, 0.0f, 25.0f) * 100.0f + 0.5f);
+                rec.targetPressureCenti = static_cast<uint16_t>(std::clamp(_targetPressure, 0.0f, 20.0f) * 100.0f + 0.5f);
+                rec.targetFlowCenti = static_cast<uint16_t>(std::clamp(_targetFlow, 0.0f, 25.0f) * 100.0f + 0.5f);
+                rec.pumpDuty = _lastPumpDuty;
+                rec.boilerTempC = _boilerTempC;
+            }
         }
-    } else if (_shotRecActive) {
+    } else if (_shotRecActive || _shotRecSkipCurrent) {
         _shotRecActive = false;
+        _shotRecSkipCurrent = false;
     }
 
     const bool changed = (tx != _lastTx);
