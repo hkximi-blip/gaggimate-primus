@@ -1736,12 +1736,13 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
         const float stageMax = _flowPrimed ? flowMax : std::min(flowMax, 60.0f);
         const float outMax = stageMax;
         float flowDuty = 0.0f;
+        float ffBase = 0.0f;
 
         if (ffActive) {
             // Optional 4-parameter flow feedforward: u_ff = a0 + a1*Q + a2*P + a3*Q*P (all-zero disables -> stock PID)
             const float rawFf = _flowFf.a0 + _flowFf.a1 * targetF + _flowFf.a2 * _pressureBar +
                                 _flowFf.a3 * targetF * _pressureBar;
-            const float ffBase = std::clamp(0.85f * std::clamp(rawFf, 1.0f, outMax), 1.0f, outMax);
+            ffBase = std::clamp(0.85f * std::clamp(rawFf, 1.0f, outMax), 1.0f, outMax);
 
             if (!_flowPrimed) {
                 if (_flowMlS >= 0.3f) {
@@ -1803,12 +1804,12 @@ uint8_t PrimusControllerClient::computePumpDuty(uint32_t nowMs) {
             if (pressDuty < duty) {
                 duty = pressDuty;
                 _softLimiterActive = true;
-                if (!ffActive) {
-                    _pumpPid.output = duty;
-                    if (_pumpPid.outputSum > duty) {
-                        _pumpPid.setOutputSum(duty);
-                    }
+                // Bumpless anti-windup for both pure PID and FF+PID: clamp trim integrator to (duty - ffBase)
+                const float maxFlowSum = ffActive ? (duty - ffBase) : duty;
+                if (_pumpPid.outputSum > maxFlowSum) {
+                    _pumpPid.setOutputSum(maxFlowSum);
                 }
+                _pumpPid.output = std::min(_pumpPid.output, maxFlowSum);
             } else {
                 _softLimiterActive = false;
                 const float trackCap = std::min(stageMax, duty + 4.0f);
