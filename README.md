@@ -59,6 +59,8 @@ Optional desktop UI simulator (macOS/Linux with SDL2, serves WebUI on `http://lo
 pio run -e primus-sim -t run
 ```
 
+> **Tip Before Flashing Custom Changes:** Whenever you modify the firmware or UI, test your changes in the desktop simulator (`primus-sim`) first to verify everything behaves as expected before building and flashing to your actual machine.
+
 ---
 
 ## 🚀 Installation & Reverting to Stock
@@ -148,7 +150,29 @@ esptool.py --chip esp32s3 --port $PORT --baud 921600 \
 - **Primus Settings (`Info` → `Primus`):** Adjust steam level (`1–7`), sleep timeout, and view basic Primus hardware status directly on the touchscreen.
 - **Standby Safety:** In Standby mode, all heaters, pumps, and solenoids are locked OFF at the UART layer; accidental paddle or steam button presses are ignored.
 
-### 3. WebUI Pages & Diagnostics
+### 3. Manual Mode & GaggiMate Profile Flexibility
+
+#### How to Enter Manual Mode
+- On the touchscreen, open the **`Info`** screen and tap **`▶ Manual`** at the bottom right.
+- Toggle between **Manual Pressure (`0–9.0 bar`, 0.1 bar steps)** and **Manual Flow (`0–8.0 ml/s`, 0.1 ml/s steps)**. Once brewing starts, drag the outer ring dial (or use the physical paddle if enabled) to adjust the live setpoint while watching the real-time chart and Bluetooth scale weight on screen.
+
+<p align="center">
+  <img src="docs/manual_mode.png" alt="Primus Manual Mode UI" width="320" />
+</p>
+
+#### Limitations of Manual Mode
+Manual Mode is handy for **quick dial-in tests, blind-basket/flush checks, or spontaneous experimentation**, but has inherent trade-offs for daily brewing:
+- **Hard to repeat:** Real-time human adjustments make it difficult to reproduce the exact same pressure/flow trajectory shot after shot.
+- **No automatic triggers or stop-at-weight:** Manual Mode does not automatically advance phases by pressure, flow, or scale weight, so you must watch and stop every shot by hand.
+- **Lag & complex rhythms:** Combined hydraulic/sensor lag and human reaction time can cause over-correction during rapid changes, and Manual Mode cannot reliably execute timed pulse blooms or smooth multi-stage ramps.
+
+#### Why GaggiMate Profiles Are Far More Flexible (Recommended for Daily Use)
+GaggiMate turns the freedom of manual profiling into **repeatable, programmable control**:
+- **Arbitrary multi-stage Pressure & Flow combinations:** Freely chain any number of pressure, flow, zero-flow bloom, pulse-soak, or ramp/decline phases in any order within a single shot, while applying flow caps to pressure phases and pressure caps to flow phases for both fast ramp-up and puck protection.
+- **Multi-condition transitions:** Any phase can advance or stop automatically based on time, pressure, flow, pumped volume, or Bluetooth scale weight (`>= / <=`).
+- **Repeatability & ecosystem:** Log live pressure, flow, and puck resistance for every shot, and import Decent `.tcl` or community `.json` profiles so a great shot can be reproduced effortlessly. *(Note: While Pro profiles allow per-phase target temperatures in software, thermal inertia of a conventional boiler prevents rapid multi-degree temperature swings within a single shot.)*
+
+### 4. WebUI Pages & Diagnostics
 - **`/` (Dashboard & Profiles):** Live brew telemetry (temperature, pressure, flow, puck resistance, scale weight), shot history, and profile editor (supports importing `.json` and Decent `.tcl` profiles).
 - **`/settings/machine` (Machine Settings & Live Tuning):**
   - All Primus controls in one place: coffee boiler & grouphead temperature PID, brew pressure & flow PID, optional 4-term **Flow Feedforward** (`a0..a3`, default `0` = disabled), reaction time, and physical paddle toggle with live ADC position bar.
@@ -157,7 +181,7 @@ esptool.py --chip esp32s3 --port $PORT --baud 921600 \
 - **`/update` (Local OTA & Slot Switcher):**
   - View active/inactive OTA slots, upload locally compiled `.bin` files, or switch back to the stock firmware slot in one click.
 
-### 4. Bluetooth Scales
+### 5. Bluetooth Scales
 - Pair your Bluetooth scale (Acaia, Bookoo, Decent, Felicita, Timemore, etc.) under **Settings → Bluetooth** in the WebUI to enable live cup weight, liquid flow rate, and stop-at-weight profiles.
 
 ---
