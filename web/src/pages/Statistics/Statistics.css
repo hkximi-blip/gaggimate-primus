@@ -1,0 +1,138 @@
+/* ---- Statistics v2 unification (2026-12-30): same language as
+   history/profiles/analyzer. Light minimal, sage signature, solid
+   numerals, capsule labels. Presentation only; no statistics logic. ---- */
+.statistics-page .app-card-surface {
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 9%, transparent);
+  box-shadow: none;
+}
+.statistics-page .btn {
+  border-radius: 9999px;
+  box-shadow: none;
+}
+.statistics-page .input,
+.statistics-page .textarea,
+.statistics-page .select {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-base-content) 4%, transparent);
+  border-color: color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  font-size: 14px;
+}
+.statistics-page input[type='number'],
+.statistics-page table td,
+.statistics-page table th {
+  font-variant-numeric: tabular-nums;
+}
+.statistics-page table {
+  border-collapse: collapse;
+}
+.statistics-page table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent);
+}
+.statistics-page table td {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-base-content) 6%, transparent);
+}
+.statistics-page table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+}
+.statistics-page .badge {
+  border-radius: 9999px;
+  font-size: 12px;
+  padding: 2px 10px;
+}
+/* Detail tabs: capsule row, active = ink fill (filter language),
+   sage stays reserved for the run action / selection signals. */
+.statistics-page .tabs {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.statistics-page .tabs .tab {
+  border-radius: 9999px;
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 12%, transparent);
+}
+.statistics-page .tabs .tab-active {
+  background: var(--color-base-content);
+  color: var(--color-base-100);
+  border-color: transparent;
+}
+/* Keyboard hints only where a fine pointer + hover exist (desktop);
+   hidden on iPad/touch, same rule as the analyzer empty state. */
+@media (max-width: 767px), not all and (hover: hover) and (pointer: fine) {
+  .statistics-page .statistics-keyboard-hints {
+    display: none;
+  }
+}
+/* Data colors only for data: remap shared analyzer/statistics anchors
+   onto the v2 data tokens (pressure blue / flow sage-teal / temp amber /
+   weight violet). Counts and durations stay neutral ink. */
+.statistics-page {
+  --analyzer-pressure-anchor: var(--data-pressure);
+  --analyzer-pressure-text: var(--data-pressure);
+  --analyzer-target-pressure-anchor: var(--data-pressure);
+  --analyzer-target-pressure-text: var(--data-pressure);
+  --analyzer-flow-anchor: var(--data-flow);
+  --analyzer-flow-text: var(--data-flow);
+  --analyzer-target-flow-anchor: var(--data-flow);
+  --analyzer-target-flow-text: var(--data-flow);
+  --analyzer-puckflow-anchor: var(--data-puck-flow);
+  --analyzer-puckflow-text: var(--data-puck-flow);
+  --analyzer-temp-anchor: var(--data-temp);
+  --analyzer-temp-text: var(--data-temp);
+  --analyzer-target-temp-anchor: var(--data-temp);
+  --analyzer-target-temp-text: var(--data-temp);
+  --analyzer-weight-anchor: var(--data-weight);
+  --analyzer-weight-text: var(--data-weight);
+  --analyzer-weightflow-anchor: var(--data-weight);
+  --analyzer-weightflow-text: var(--data-weight);
+  --analyzer-warning-orange: var(--data-temp);
+  --statistics-summary-water: var(--data-flow);
+  --statistics-trend-water: var(--data-flow);
+  --statistics-summary-duration: color-mix(
+    in srgb,
+    var(--color-base-content) 70%,
+    transparent
+  );
+  --statistics-trend-duration: color-mix(in srgb, var(--color-base-content) 55%, transparent);
+  --statistics-trend-axis-tick: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+  --statistics-trend-grid: color-mix(in srgb, var(--color-base-content) 8%, transparent);
+}
+/* Restrained motion: press scale + one-step hover brighten only,
+   no floating/glow. Reduced-motion turns both off. */
+.statistics-page .btn {
+  transition:
+    transform 120ms ease,
+    filter 120ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .statistics-page .btn:hover:not(:disabled) {
+    filter: brightness(1.04);
+  }
+}
+.statistics-page .btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .statistics-page .btn {
+    transition: none;
+  }
+  .statistics-page .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+/* Advanced toggle is chrome: ink when on, signature green stays
+   reserved for the single primary action. */
+.statistics-page .statistics-advanced-toggle:checked {
+  background-color: var(--color-base-content);
+  border-color: var(--color-base-content);
+  color: var(--color-base-100);
+}

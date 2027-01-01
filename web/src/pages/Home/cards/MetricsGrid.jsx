@@ -53,10 +53,10 @@ function MetricCell({
   return (
     <Wrapper
       {...wrapperProps}
-      className={`flex w-full flex-col items-center justify-between rounded-xl text-center ${compact ? 'gap-0.5 p-1' : 'gap-1 p-2'} ${active ? 'border-error/30 bg-error/10 border' : inCard ? 'bg-base-200/60' : 'card bg-base-100'} ${onClick ? 'enabled:hover:bg-base-200/90 focus-visible:outline-primary transition-colors focus-visible:outline-2 enabled:cursor-pointer' : ''}`}
+      className={`flex h-full w-full min-w-0 flex-col items-center justify-center text-center ${compact ? 'gap-0.5 p-1' : 'gap-1 px-3 py-2'} ${active ? 'border-error/30 bg-error/10 rounded-xl border' : inCard ? 'border-base-content/10 border-l first:border-l-0' : 'card bg-base-100 rounded-xl'} ${onClick ? 'enabled:hover:bg-base-200/90 focus-visible:outline-primary transition-colors focus-visible:outline-2 enabled:cursor-pointer' : ''}`}
     >
       <div
-        className={`${active ? 'text-error' : 'text-base-content/50'} text-[0.6rem] font-semibold tracking-wider uppercase`}
+        className={`${active ? 'text-error' : 'text-base-content/75'} text-sm font-medium`}
       >
         {label}
       </div>
@@ -64,18 +64,20 @@ function MetricCell({
         {!compact && (
           <AdjBtn icon={faMinus} onClick={onDecrease} visible={showAdj} disabled={disabled} />
         )}
-        <div className='flex-1 text-center tabular-nums'>
-          <span className={`${active ? 'text-error' : 'text-base-content'} text-sm font-bold`}>
-            {current}
+        <div className='min-w-0 flex-1 text-center tabular-nums'>
+          <span
+            className={`num-display ${active ? 'text-error' : 'text-base-content'} text-3xl font-bold`}
+          >
+            {String(current ?? '').replace(/(°C|°|ml\/s|bar|g|%)$/, '')}
+            <span className='num-unit'>
+              {(String(current ?? '').match(/(°C|°|ml\/s|bar|g|%)$/) || [])[0] || ''}
+            </span>
           </span>
           {target != null && (
-            <>
-              <span className='text-base-content/30 mx-0.5 text-xs'>/</span>
-              <span className='text-success text-xs font-semibold'>
-                {target}
-                {unit}
-              </span>
-            </>
+            <div className='text-base-content/55 mt-0.5 text-xs'>
+              目标 <span className='num-display'>{target}</span>
+              <span className='num-unit'>{unit}</span>
+            </div>
           )}
         </div>
         {!compact && (
@@ -83,7 +85,7 @@ function MetricCell({
         )}
       </div>
       {hint && (
-        <div className={`${active ? 'text-error/80' : 'text-base-content/45'} text-[0.62rem]`}>
+        <div className={`${active ? 'text-error/80' : 'text-base-content/60'} text-[0.62rem]`}>
           {hint}
         </div>
       )}
@@ -117,7 +119,7 @@ export function MetricsGrid({ metrics = [], inCard = false, compact = false }) {
   const userCols = metricsColumnsSignal.value;
   const lastRowFill = metricsLastRowFillSignal.value;
   const [effectiveCols, setEffectiveCols] = useState(userCols);
-  const minCellWidth = compact ? 90 : 125;
+  const minCellWidth = compact ? 90 : 150;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -132,15 +134,15 @@ export function MetricsGrid({ metrics = [], inCard = false, compact = false }) {
     return () => observer.disconnect();
   }, [userCols, minCellWidth]);
 
-  const gap = compact ? 'gap-1' : 'gap-2';
+  const gap = compact ? 'gap-1' : inCard ? 'gap-0' : 'gap-2';
   const remainder = metrics.length % effectiveCols;
   const fullRows = remainder === 0 ? metrics : metrics.slice(0, -remainder);
   const lastRow = remainder === 0 ? [] : metrics.slice(-remainder);
 
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} className='flex h-full min-h-0 min-w-0 flex-col'>
       <div
-        className={`grid ${gap}`}
+        className={`grid min-h-0 flex-1 auto-rows-fr ${gap}`}
         style={{ gridTemplateColumns: `repeat(${effectiveCols}, 1fr)` }}
       >
         {fullRows.map(m => (
@@ -151,7 +153,7 @@ export function MetricsGrid({ metrics = [], inCard = false, compact = false }) {
         (lastRowFill === METRICS_LAST_ROW_FILLS.EVEN ? (
           <div className={`flex ${gap} ${compact ? 'mt-1' : 'mt-2'}`}>
             {lastRow.map(m => (
-              <div key={m.id} style={{ flex: 1 }}>
+              <div key={m.id} style={{ flex: 1 }} className='min-w-0'>
                 <MetricCellItem m={m} inCard={inCard} compact={compact} />
               </div>
             ))}

@@ -5,6 +5,7 @@ import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import SmartDoseModeSelector from '../../components/SmartDoseModeSelector.jsx';
 import { ApiServiceContext, machine, getCachedSettings } from '../../services/ApiService.js';
+import { safeStorage } from '../../utils/safeStorage.js';
 
 const EXPANSION_KEY = 'smartDoseAccessoryExpansion';
 function initialExpansion() {
@@ -12,7 +13,7 @@ function initialExpansion() {
     return {
       cup: true,
       portafilter: true,
-      ...JSON.parse(localStorage.getItem(EXPANSION_KEY) || '{}'),
+      ...JSON.parse(safeStorage.getItem(EXPANSION_KEY) || '{}'),
     };
   } catch {
     return { cup: true, portafilter: true };
@@ -32,7 +33,7 @@ export default function SmartDoseSettings({ formData, onSaved, onSaving, disable
     setExpanded(previous => {
       const next = { ...previous, [accessory]: value };
       try {
-        localStorage.setItem(EXPANSION_KEY, JSON.stringify(next));
+        safeStorage.setItem(EXPANSION_KEY, JSON.stringify(next));
       } catch {
         /* Storage may be unavailable. */
       }

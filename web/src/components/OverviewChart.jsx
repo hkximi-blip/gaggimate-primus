@@ -19,7 +19,7 @@ export const clearPhaseTransitions = () => {
   initialPhaseName = null;
 };
 
-function getChartData(data) {
+function getChartData(data, bare = false) {
   // Stabilize the end time by rounding to the nearest second to prevent jiggling
   let end = new Date();
   end.setMilliseconds(0); // Round to nearest second for stability
@@ -96,7 +96,8 @@ function getChartData(data) {
   if (isBrewActive && (!brewStartTime || processState !== lastProcessState)) {
     // If elapsed time is very small (< 2 seconds), this is likely a new brew
     if (!currentProcess.e || currentProcess.e < 2000) {
-      brewStartTime = new Date();
+      // Back-date by elapsed so the start line isn't ~2s late.
+      brewStartTime = new Date(Date.now() - (currentProcess.e || 0));
       phaseTransitions = [];
       lastKnownPhase = null;
       initialPhaseName = currentProcess.l; // Capture the initial phase name
@@ -117,8 +118,10 @@ function getChartData(data) {
     // Only add transition if phase name actually changed and we're not on the first phase
     if (lastKnownPhase !== null && lastKnownPhase !== currentPhase) {
       // Check if we already have this transition (avoid duplicates)
-      const existingTransition = phaseTransitions.find(t => t.phaseName === currentPhase);
-      if (!existingTransition) {
+      // Dedupe by time, not name: consecutive phases may share a name
+      // (e.g. two "Pump" phases) and still need their divider.
+      const lastTransition = phaseTransitions[phaseTransitions.length - 1];
+      if (!lastTransition || Date.now() - lastTransition.timestamp.getTime() > 300) {
         phaseTransitions.push({
           timestamp: new Date(),
           phaseName: currentPhase,
@@ -134,6 +137,29 @@ function getChartData(data) {
   // Create phase annotations for Chart.js
   const phaseAnnotations = {};
   const isSmall = window.innerWidth < 640;
+  // Phase color bands between segment boundaries.
+  const BAND_COLORS = ['rgba(127,176,105,0.13)','rgba(94,168,230,0.13)','rgba(232,161,92,0.13)','rgba(184,169,217,0.13)','rgba(95,184,201,0.13)','rgba(217,140,160,0.13)'];
+  const segmentStarts = [];
+  if (brewStartTime) segmentStarts.push({ at: brewStartTime, name: initialPhaseName });
+  phaseTransitions.forEach(tr => segmentStarts.push({ at: tr.timestamp, name: tr.phaseName }));
+  segmentStarts.forEach((seg, i) => {
+    const segEnd = segmentStarts[i + 1]?.at ?? end;
+    if (segEnd.getTime() <= start.getTime() || seg.at.getTime() >= end.getTime()) return;
+    phaseAnnotations[`phase_band_${i}`] = {
+      type: 'box',
+      xMin: new Date(Math.max(seg.at.getTime(), start.getTime())).toISOString(),
+      xMax: new Date(Math.min(segEnd.getTime(), end.getTime())).toISOString(),
+      backgroundColor: BAND_COLORS[i % BAND_COLORS.length],
+      borderWidth: 0,
+      label: seg.name ? {
+        display: true,
+        content: seg.name === 'Finished' ? '已结束' : seg.name,
+        position: { x: 'start', y: 'start' },
+        color: 'rgba(90,90,90,0.9)',
+        font: { size: isSmall ? 9 : 11, weight: 600 },
+      } : undefined,
+    };
+  });
   // Add phase transition lines
   phaseTransitions.forEach((transition, index) => {
     const transitionTime = transition.timestamp.getTime();
@@ -146,21 +172,21 @@ function getChartData(data) {
         type: 'line',
         xMin: transition.timestamp.toISOString(),
         xMax: transition.timestamp.toISOString(),
-        borderColor: '#22C55E', // Light green for all phase transitions
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue('--data-flow').trim() || '#8fc1a9',
         borderWidth: 1, // Thinner line
         label: {
           display: true,
-          content: transition.phaseName,
+          content: transition.phaseName === 'Finished' ? '已结束' : transition.phaseName,
           rotation: -90,
           position: 'end', // anchor at top of line
           xAdjust: -10, // tweak first label inward to compensate for y-axis padding
           yAdjust: 0,
           padding: { x: 6, y: 0 },
           color: 'rgb(255,255,255)',
-          backgroundColor: 'rgba(22,33,50,0.75)',
+          backgroundColor: 'rgba(20,22,26,0.8)',
           textAlign: 'start',
           font: {
-            size: isSmall ? 9 : 11,
+            size: isSmall ? 10 : 12,
             weight: 500,
           },
           clip: false,
@@ -180,7 +206,7 @@ function getChartData(data) {
         type: 'line',
         xMin: brewStartTime.toISOString(),
         xMax: brewStartTime.toISOString(),
-        borderColor: '#10B981', // Keep the darker green for brew start
+        borderColor: getComputedStyle(document.documentElement).getPropertyValue('--data-flow').trim() || '#8fc1a9',
         borderWidth: 2, // Slightly thicker for brew start
         label: {
           display: true,
@@ -191,10 +217,10 @@ function getChartData(data) {
           yAdjust: 0,
           padding: { x: 6, y: 0 },
           color: 'rgb(255,255,255)',
-          backgroundColor: 'rgba(22,33,50,0.75)',
+          backgroundColor: 'rgba(20,22,26,0.8)',
           textAlign: 'start',
           font: {
-            size: isSmall ? 9 : 11,
+            size: isSmall ? 10 : 12,
             weight: 500,
           },
           clip: false,
@@ -204,43 +230,66 @@ function getChartData(data) {
   }
 
   const windowSeconds = Math.round(timeWindowMs / 1000);
+  // Data colors come from the theme variables so chart lines match the
+  // live readings (pressure/flow/temperature/weight) in both HOYI themes.
+  const cssVars = getComputedStyle(document.documentElement);
+  const dataColor = (name, fallback) => cssVars.getPropertyValue(name).trim() || fallback;
+  const tempColor = dataColor('--data-temp', '#e8a15c');
+  const pressureColor = dataColor('--data-pressure', '#5ea8e6');
+  const flowColor = dataColor('--data-flow', '#8fc1a9');
+  const weightColor = dataColor('--data-weight', '#b8a9d9');
   const latestData = data[data.length - 1];
   const showWeights = latestData && latestData.volumetricAvailable && latestData.brewTarget;
   const datasets = [
     {
       label: t`Current Temperature`,
-      borderColor: '#F0561D',
+      borderColor: tempColor,
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.currentTemperature })),
     },
     {
       label: t`Target Temperature`,
       fill: true,
-      borderColor: '#731F00',
+      borderColor: tempColor,
       borderDash: [6, 6],
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.targetTemperature })),
     },
     {
       label: t`Current Pressure`,
-      borderColor: '#0066CC',
+      borderColor: pressureColor,
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       yAxisID: 'y1',
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.currentPressure })),
     },
     {
       label: t`Target Pressure`,
       fill: true,
-      borderColor: '#003366',
+      borderColor: pressureColor,
       borderDash: [6, 6],
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       yAxisID: 'y1',
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.targetPressure })),
     },
     {
       label: t`Current Flow`,
-      borderColor: '#63993D',
+      borderColor: flowColor,
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       yAxisID: 'y1',
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.currentFlow })),
     },
@@ -248,17 +297,23 @@ function getChartData(data) {
   if (showWeights) {
     datasets.push({
       label: t`Current Weight`,
-      borderColor: '#8B5CF6',
+      borderColor: weightColor,
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       yAxisID: 'y2',
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.currentWeight || 0 })),
     });
     datasets.push({
       label: t`Target Weight`,
       fill: true,
-      borderColor: '#4C1D95',
+      borderColor: weightColor,
       borderDash: [6, 6],
       pointStyle: false,
+      pointRadius: 0,
+      pointHoverRadius: 4.5,
+      pointHoverBorderWidth: 2,
       yAxisID: 'y2',
       data: data.map(i => ({ x: i.timestamp.toISOString(), y: i.activeTargetWeight || 0 })),
     });
@@ -272,10 +327,12 @@ function getChartData(data) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
+        tooltip: { enabled: true, mode: 'index', intersect: false }, 
         legend: {
           position: 'top',
-          display: true,
+          display: !bare,
           labels: {
             usePointStyle: true,
             pointStyle: 'line',
@@ -301,7 +358,7 @@ function getChartData(data) {
           },
         },
         title: {
-          display: true,
+          display: !bare,
           text: isBrewActive
             ? t`Brew Progress - ${windowSeconds}s View`
             : phaseTransitions.length > 0
@@ -408,12 +465,16 @@ function getChartData(data) {
   };
 }
 
-export function OverviewChart() {
-  const chartData = getChartData(machine.value.history);
+export function OverviewChart({ compact = false, bare = false }) {
+  const chartData = getChartData(machine.value.history, bare);
 
   return (
     <ChartComponent
-      className='h-full min-h-[200px] w-full flex-1 lg:min-h-[350px] landscape:max-lg:min-h-0'
+      className={
+        compact
+          ? 'h-full min-h-0 w-full flex-1'
+          : 'h-full min-h-[200px] w-full flex-1 lg:min-h-[350px] landscape:max-lg:min-h-0'
+      }
       chartClassName='h-full w-full'
       data={chartData}
     />

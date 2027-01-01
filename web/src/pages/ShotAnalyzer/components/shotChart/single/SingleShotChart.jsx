@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import Chart from '../../../../../utils/lineChart.js';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react/macro';
 import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import {
@@ -557,7 +557,7 @@ export function SingleShotChart({ shotData, profileData, results, desktopCardHei
       visibility,
       colors,
       brewModeMeta,
-      usePhaseNumbers: true,
+      usePhaseNumbers: false,
     });
     setChartMaxTime(model.maxTime || 0);
     const tooltipColorByLabel = getTooltipColorByLabel(colors);
@@ -856,7 +856,7 @@ export function SingleShotChart({ shotData, profileData, results, desktopCardHei
         className='shot-chart-scrubber-legend shot-chart-scrubber-legend--mobile'
       >
         <ShotChartLegendToggles
-          labels={SHOT_CHART_PRIMARY_LEGEND_LABELS}
+          labels={['Pressure', 'Pump Flow', 'Weight', 'Temp']}
           hiddenLegendLabels={[]}
           hasWeightData={hasWeightData}
           hasWeightFlowData={hasWeightFlowData}
@@ -878,7 +878,7 @@ export function SingleShotChart({ shotData, profileData, results, desktopCardHei
             aria-hidden='true'
           />
           <span>
-            {isMobileSeriesLegendExpanded ? <Trans>Hide legend</Trans> : <Trans>Show legend</Trans>}
+            {isMobileSeriesLegendExpanded ? '收起图例' : '更多图例 +7'}
           </span>
         </button>
         {isMobileSeriesLegendExpanded ? (
@@ -906,6 +906,7 @@ export function SingleShotChart({ shotData, profileData, results, desktopCardHei
           onLegendToggle={handleLegendToggle}
           visibility={visibility}
           className='shot-chart-scrubber-legend shot-chart-scrubber-legend--desktop'
+          foldable
         />
       </div>
     </div>

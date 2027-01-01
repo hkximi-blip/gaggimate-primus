@@ -1,6 +1,5 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { msg, plural, t } from '@lingui/core/macro';
-import { useLingui } from '@lingui/react/macro';
 import { i18n } from '../../../../i18n.js';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
@@ -8,6 +7,9 @@ import { cleanName } from '../../utils/analyzerUtils';
 import { SourceMarker } from '../SourceMarker';
 import { getAnalyzerShotDisplayName, getShotDateTimeLabel } from '../useShotNotesState';
 import { ShotSummaryMetricsRow } from './ShotMetricCards';
+import { TASTE_GRADES, gradeOf } from '../../../ShotHistory/taste.js';
+import { detectFirstDropSec } from '../../../../utils/firstDrop.js';
+import { ChannelBadge } from '../../../../components/ChannelBadge.jsx';
 
 const WEEKDAY_LABELS = [
   msg`Sunday`,
@@ -61,24 +63,23 @@ function getRelativeDayLabel(timestamp) {
   return plural(diffYears, { one: '# year ago', other: '# years ago' });
 }
 
-function RatingControl({ rating, onChange }) {
-  const { t } = useLingui();
+// Four taste grades, same as history (很好喝/好喝/难喝/很难喝);
+// storage stays notes.rating 5/4/2/1 plus notes.tasteGrade sync.
+function RatingControl({ notes, onChange }) {
+  const current = gradeOf(notes);
   return (
-    <div className='flex min-h-8 items-center gap-0.5 lg:min-h-7 xl:min-h-8'>
-      {[1, 2, 3, 4, 5].map(value => (
+    <div className='flex min-h-8 flex-wrap items-center justify-center gap-1.5 lg:min-h-7 xl:min-h-8'>
+      {TASTE_GRADES.map(grade => (
         <button
-          key={value}
+          key={grade.key}
           type='button'
-          className={`rounded-sm px-0.5 text-lg leading-none transition-colors ${
-            value <= Number(rating || 0)
-              ? 'text-yellow-400 hover:text-yellow-300'
-              : 'text-base-content/25 hover:text-yellow-300'
+          aria-pressed={current?.key === grade.key}
+          className={`hoyi-pill max-lg:min-h-7 max-lg:px-2.5 max-lg:py-1 transition-opacity ${
+            current?.key === grade.key ? grade.className : 'bg-base-200/70 text-base-content/70'
           }`}
-          onClick={() => onChange(value)}
-          title={`${value}/5`}
-          aria-label={t`Set rating to ${value} of 5`}
+          onClick={() => onChange(grade.rating)}
         >
-          ★
+          {grade.label}
         </button>
       ))}
     </div>
@@ -129,7 +130,7 @@ export function ShotMainInfoCard({
               · {getRelativeDayLabel(entry?.shot?.timestamp)}
             </span>
           </div>
-          <div className='text-base-content/60 truncate text-xs'>{profileLabel}</div>
+          <div className='text-base-content/60 hidden truncate text-xs lg:block'>{profileLabel}</div>
         </div>
         <div className='flex shrink-0 items-center gap-2'>
           {loading ? (
@@ -143,13 +144,29 @@ export function ShotMainInfoCard({
         </div>
       </div>
 
-      {showSummaryMetrics ? <ShotSummaryMetricsRow total={entry?.results?.total} /> : null}
+      {showSummaryMetrics ? (
+        <ShotSummaryMetricsRow
+          total={entry?.results?.total}
+          firstDropSec={detectFirstDropSec(
+            (entry?.shot?.samples || [])
+              .map(s => ({
+                x: (s?.t || 0) / 1000,
+                y: Number(s?.v ?? s?.w ?? s?.weight ?? s?.m),
+              }))
+              .filter(p => Number.isFinite(p.y)),
+          )}
+        />
+      ) : null}
 
-      <div className='mt-3 flex justify-center'>
-        <RatingControl rating={notes?.rating} onChange={onRatingChange} />
+      <div className='mt-2 flex justify-center'>
+        <ChannelBadge samples={entry?.shot?.samples || []} />
       </div>
 
-      <div className='mt-3 flex items-center justify-between'>
+      <div className='mt-2 flex justify-center lg:mt-3'>
+        <RatingControl notes={notes} onChange={onRatingChange} />
+      </div>
+
+      <div className='mt-3 hidden items-center justify-between lg:flex'>
         <span className='text-base-content/45 text-xs italic'>{dateLabel}</span>
         <span className='text-base-content/45 text-xs italic'>
           <span

@@ -1646,6 +1646,12 @@ msgstr "显示设置"
 msgid "Display Theme"
 msgstr "显示主题"
 
+msgid "Machine Display Theme"
+msgstr "机器屏主题"
+
+msgid "Web Theme"
+msgstr "网页主题"
+
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Display Version"
 msgstr "显示屏版本"
@@ -3476,7 +3482,7 @@ msgstr "未测得压力。请检查水箱是否已加满，为泵注水排气，
 
 #: src/pages/ShotAnalyzer/components/library/libraryDisplay.js
 msgid "No Profile Loaded"
-msgstr "未加载曲线"
+msgstr "未加载方案"
 
 #: src/pages/ShotAnalyzer/services/analyzer/shotAnalysis.js
 msgid "No sample data available for analysis."
@@ -5789,8 +5795,8 @@ msgid "Swap shot 1 and shot 2"
 msgstr "交换萃取 1 和萃取 2"
 
 #: src/pages/ShotAnalyzer/components/shotChart/MobileChartScrubber.jsx
-msgid "Swipe"
-msgstr "滑动"
+msgid "Drag to inspect each second"
+msgstr "拖动查看每秒数据"
 
 #: src/pages/ShotAnalyzer/components/EmptyState.jsx
 msgid "Switch between shots."
@@ -6397,6 +6403,10 @@ msgstr "趋势分组大小"
 #: src/pages/Statistics/components/TrendChart.jsx
 msgid "Trend Chart"
 msgstr "趋势图"
+
+#: src/pages/Statistics/components/TrendChart.jsx
+msgid "Chart could not be drawn. Switch metric or bucket size to retry."
+msgstr "图表绘制失败，切换指标或粒度重试。"
 
 #: src/pages/Statistics/components/TrendChart.jsx
 msgid "Trend metric"

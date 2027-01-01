@@ -20,10 +20,10 @@ export const DATE_BASIS_OPTIONS = [
 ];
 
 export const STATISTICS_RUN_BUTTON_TONE_CLASS =
-  'bg-success text-success-content hover:bg-success/92 hover:text-success-content';
+  'bg-primary text-primary-content hover:bg-primary/92 hover:text-primary-content';
 
 export const STATISTICS_TOP_ROW_CONTROL_HEIGHT_CLASS =
-  'btn btn-md h-10 min-h-10 border-none shadow-none';
+  'btn btn-md h-11 min-h-11 border-none shadow-none';
 
 export const SEGMENT_GROUP_CLASS =
   'inline-flex overflow-hidden rounded-lg bg-base-content/4 divide-x divide-base-content/10';

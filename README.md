@@ -1,3 +1,57 @@
+# 咖啡发电 · GaggiMate Web UI v2（WPM Primus KD360S / KD360X）
+
+为惠家 WPM Primus 咖啡机重做的网页端：浅色极简仪表盘、中文优先、手机端可用。固件不动也能用——数据存手机，机器只负责萃取。
+
+## 基于版本（分叉基线）
+
+- 上游仓库：[`phuctr687-commits/gaggimate-primus`](https://github.com/phuctr687-commits/gaggimate-primus)（其本身是 [GaggiMate](https://github.com/jniebuhr/gaggimate) 向 WPM Primus 的移植）
+- 分叉点：上游 commit `99a1298e781664cf7856c292767d9dfe9a00dc5d`（2026-12-28，feat(primus): flow limit cap configurable in WebUI）
+- 本分支 `v2-hybrid` 相对分叉点只改了 `web/` 前端与根目录 `DESIGN.md` / `CHANGELOG-DESIGN.md`（160 个文件）；**固件、控制逻辑、数据结构、接口协议均未修改**。上游在分叉点之后的新提交（如 2026-12-31 的 `6c73424`）尚未合并，合并前需逐项评估。
+- 当前版本：v1.2.0（标签 `v1.2`）已封版；封版后新增手机端模式、一键自检与性能测试向导骨架，位于 `v2-hybrid` 最新提交。
+
+## 功能
+
+七个页面，浅色默认（深色/跟随系统可切换），左侧窄图标轨带中文标签：
+
+- **首页**：待机仪表盘（水温、目标液重、A/B/C 方案槽点按选方案）、萃取时曲线放大为主屏、六指标、热水/开始萃取/冲洗三键、开萃前一句话建议、主题快捷切换。
+- **豆仓**：咖啡豆库存（赏味期/养豆天数/剩余克数/一杯扣减），拍照或截图 OCR 自动填表（浏览器本地识别，不上传图片），数据存浏览器 localStorage，可 JSON 导出/导入备份。
+- **方案**：萃取方案编辑，六种泵模式（关闭/功率/压力/流量/保持压力/保持流量），离线草稿编辑不依赖机器连接，AI 推荐方案（经前端结构校验与危险值拦截后展示，需人工确认后方可保存/同步，绝不自动下发萃取指令），全阶段参数校验，导入同样校验。
+- **历史**：萃取记录，SCA 风味轮（两级，本项目特色）、好喝程度评分、阶段颜色分区、拖动游标、首滴时间标记（对齐液重曲线拐点）、通道效应本地检测徽标。
+- **分析**：曲线分析，阶段色带、拖动查看每秒数据、AI 曲线解读（无 Key 时本地规则并标注）。
+- **统计**：萃取统计与趋势，AI 趋势洞察只用真实聚合数据。
+- **设置**：常规/咖啡机/校准/插件/Bluetooth/系统与更新/AI/手机连接。AI 设置支持多家服务商预设，Key 只存浏览器 localStorage，用量与费用估算、月预算拦截、用途开关；AI 只给建议，永不自动改参数或开始萃取。
+
+## 使用方式 A：手机端免刷机模式（推荐，固件不动）
+
+不想刷机也能用新界面：
+
+1. 把单文件 HTML（`咖啡发电-手机端.html`，由 `web/` 单文件模式构建）存到手机本地打开；
+2. 手机与咖啡机连同一 Wi-Fi；
+3. 设置 → 手机连接，填机器局域网 IP 或 `gaggimate.local`，点测试并连接。
+
+豆仓、草稿、AI 设置等数据全存手机浏览器，机器固件一点不动。萃取控制走 WebSocket；固件未发 CORS 头，个别设置读取/文件下载可能被浏览器跨域拦截，页面会明示。注意：若单文件 HTML 通过 HTTPS 托管（如 GitHub Pages），浏览器会拦截对局域网 HTTP 机器的请求，请下载到本地打开或用 HTTP 访问。也可以刷入固件后用机器自带网页（见下方上游安装说明），或以 PWA 方式添加到主屏幕（中文名「咖啡发电」）。
+
+## 一键开机自检
+
+首页或设置 → 手机连接可一键自检，依次只读检查 12 项：机器连接、状态帧、水温/压力读数、方案读取、设置读取、蓝牙称、本地存储、AI 配置，以及能力位图、温度/压力零点、水箱、蒸汽锅炉、蓝牙称、秤延迟（S1–S6）。逐项给出通过/警告/失败/跳过/不适用及原因；自检异常或未全部结束时不会给出「可以开萃」结论。只读，不触发泵与加热。
+
+性能测试向导（温度/压力/流量/秤/flow-ff，P1–P5）目前为骨架：可查看每步做法、判据与安全要求，开始按钮禁用、标注待真机，逐项开启前需完成真机验收。
+> **⚠️ 安全警告**：执行器测试（如盲碗测 OPV）涉及高压高温，严禁在未完全理解安全规范前盲目手动测试；必须分步进行、保留安全中止、确保泄压回路畅通并随时准备切断电源。
+
+## 使用方式 B：刷入完整固件（可选）
+
+网页端嵌在固件里，刷机走 Web OTA 双槽：原厂固件保留在另一槽，可一键切回，不拆机。编译与刷机步骤、回退方法、安全须知见下方上游原文（Build from Source / Installation & Reverting to Stock）。刷机前请先导出全部方案与豆仓备份，保留旧固件；第一次运行不装粉、只走水，手放在实体开关旁。
+
+## 致谢
+
+- 上游固件移植：[phuctr687-commits/gaggimate-primus](https://github.com/phuctr687-commits/gaggimate-primus)
+- 原项目：[jniebuhr/gaggimate](https://github.com/jniebuhr/gaggimate)
+- 本分支只做网页表现层与本地数据功能，萃取控制、PID、安全逻辑全部来自上游。许可证与上游一致，见 [LICENSE](LICENSE)。与 WPM 及原厂商无关联，商标归各自所有者。
+
+---
+
+以下为上游 README 原文（固件功能、编译、刷机与安全说明以此为准）：
+
 # GaggiMate for WPM Primus (KD360X / KD360S)
 
 **Language:** English | [简体中文](README.zh-CN.md) | [Screen Localization Guide](SCREEN_LOCALIZATION.md)
@@ -58,8 +112,6 @@ Optional desktop UI simulator (macOS/Linux with SDL2, serves WebUI on `http://lo
 ```bash
 pio run -e primus-sim -t run
 ```
-
-> **Tip Before Flashing Custom Changes:** Whenever you modify the firmware or UI, test your changes in the desktop simulator (`primus-sim`) first to verify everything behaves as expected before building and flashing to your actual machine.
 
 ---
 
@@ -150,29 +202,7 @@ esptool.py --chip esp32s3 --port $PORT --baud 921600 \
 - **Primus Settings (`Info` → `Primus`):** Adjust steam level (`1–7`), sleep timeout, and view basic Primus hardware status directly on the touchscreen.
 - **Standby Safety:** In Standby mode, all heaters, pumps, and solenoids are locked OFF at the UART layer; accidental paddle or steam button presses are ignored.
 
-### 3. Manual Mode & GaggiMate Profile Flexibility
-
-#### How to Enter Manual Mode
-- On the touchscreen, open the **`Info`** screen and tap **`▶ Manual`** at the bottom right.
-- Toggle between **Manual Pressure (`0–9.0 bar`, 0.1 bar steps)** and **Manual Flow (`0–8.0 ml/s`, 0.1 ml/s steps)**. Once brewing starts, drag the outer ring dial (or use the physical paddle if enabled) to adjust the live setpoint while watching the real-time chart and Bluetooth scale weight on screen.
-
-<p align="center">
-  <img src="docs/manual_mode.png" alt="Primus Manual Mode UI" width="320" />
-</p>
-
-#### Limitations of Manual Mode
-Manual Mode is handy for **quick dial-in tests, blind-basket/flush checks, or spontaneous experimentation**, but has inherent trade-offs for daily brewing:
-- **Hard to repeat:** Real-time human adjustments make it difficult to reproduce the exact same pressure/flow trajectory shot after shot.
-- **No automatic triggers or stop-at-weight:** Manual Mode does not automatically advance phases by pressure, flow, or scale weight, so you must watch and stop every shot by hand.
-- **Lag & complex rhythms:** Combined hydraulic/sensor lag and human reaction time can cause over-correction during rapid changes, and Manual Mode cannot reliably execute timed pulse blooms or smooth multi-stage ramps.
-
-#### Why GaggiMate Profiles Are Far More Flexible (Recommended for Daily Use)
-GaggiMate turns the freedom of manual profiling into **repeatable, programmable control**:
-- **Arbitrary multi-stage Pressure & Flow combinations:** Freely chain any number of pressure, flow, zero-flow bloom, pulse-soak, or ramp/decline phases in any order within a single shot, while applying flow caps to pressure phases and pressure caps to flow phases for both fast ramp-up and puck protection.
-- **Multi-condition transitions:** Any phase can advance or stop automatically based on time, pressure, flow, pumped volume, or Bluetooth scale weight (`>= / <=`).
-- **Repeatability & ecosystem:** Log live pressure, flow, and puck resistance for every shot, and import Decent `.tcl` or community `.json` profiles so a great shot can be reproduced effortlessly. *(Note: While Pro profiles allow per-phase target temperatures in software, thermal inertia of a conventional boiler prevents rapid multi-degree temperature swings within a single shot.)*
-
-### 4. WebUI Pages & Diagnostics
+### 3. WebUI Pages & Diagnostics
 - **`/` (Dashboard & Profiles):** Live brew telemetry (temperature, pressure, flow, puck resistance, scale weight), shot history, and profile editor (supports importing `.json` and Decent `.tcl` profiles).
 - **`/settings/machine` (Machine Settings & Live Tuning):**
   - All Primus controls in one place: coffee boiler & grouphead temperature PID, brew pressure & flow PID, optional 4-term **Flow Feedforward** (`a0..a3`, default `0` = disabled), reaction time, and physical paddle toggle with live ADC position bar.
@@ -181,7 +211,7 @@ GaggiMate turns the freedom of manual profiling into **repeatable, programmable 
 - **`/update` (Local OTA & Slot Switcher):**
   - View active/inactive OTA slots, upload locally compiled `.bin` files, or switch back to the stock firmware slot in one click.
 
-### 5. Bluetooth Scales
+### 4. Bluetooth Scales
 - Pair your Bluetooth scale (Acaia, Bookoo, Decent, Felicita, Timemore, etc.) under **Settings → Bluetooth** in the WebUI to enable live cup weight, liquid flow rate, and stop-at-weight profiles.
 
 ---

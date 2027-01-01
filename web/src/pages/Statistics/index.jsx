@@ -1,7 +1,9 @@
+import { safeSessionStorage } from '../../utils/safeStorage.js';
 import { useMemo, useState } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 import { Trans } from '@lingui/react/macro';
 import { StatisticsView } from './components/StatisticsView';
+import './Statistics.css';
 import {
   normalizeStatisticsSourceSelection,
   parseStatisticsProfileRouteParams,
@@ -14,9 +16,9 @@ export function StatisticsPage() {
   const { params } = useRoute();
   const [sessionInitialContext] = useState(() => {
     try {
-      const raw = sessionStorage.getItem('statsInitialContext');
+      const raw = safeSessionStorage.getItem('statsInitialContext');
       if (raw) {
-        sessionStorage.removeItem('statsInitialContext');
+        safeSessionStorage.removeItem('statsInitialContext');
         return JSON.parse(raw);
       }
     } catch {
@@ -52,14 +54,17 @@ export function StatisticsPage() {
   }, [routeInitialContext, sessionInitialContext]);
 
   return (
-    <div className='pb-20'>
-      <div className='mb-4 flex flex-row items-center gap-2'>
-        <h2 className='flex-grow text-2xl font-bold sm:text-3xl'>
+    <div className='statistics-page flex min-h-full flex-col'>
+      <div className='mb-4 flex shrink-0 flex-row items-center gap-2'>
+        <h2 className='flex-grow text-2xl font-bold tracking-tight'>
           <Trans>Statistics</Trans>
         </h2>
       </div>
 
-      <div className='w-full'>
+      {/* Flex column so the empty state can share the leftover
+          viewport height (flex:1) instead of a fixed min-height;
+          with results the page simply grows and scrolls. */}
+      <div className='flex min-h-0 w-full flex-1 flex-col'>
         <StatisticsView initialContext={initialContext} />
       </div>
     </div>

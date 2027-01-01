@@ -37,13 +37,13 @@ export function ProfileMainInformation(props) {
         />
       </div>
       <div className='form-control'>
-        <label htmlFor='temperature' className='mb-2 block text-sm font-medium'>
+        <label htmlFor='profileTemperature' className='mb-2 block text-sm font-medium'>
           <Trans>Temperature</Trans>
         </label>
         <div className='input-group'>
-          <label htmlFor='temperature' className='input w-full'>
+          <label htmlFor='profileTemperature' className='input w-full'>
             <input
-              id='temperature'
+              id='profileTemperature'
               name='temperature'
               type='number'
               className='grow'
@@ -51,7 +51,8 @@ export function ProfileMainInformation(props) {
               onChange={props.onChangeTemperature}
               aria-label={t`Temperature in degrees Celsius`}
               min='0'
-              max='150'
+              max='110'
+              required
               step='0.1'
             />
             <span aria-label={t`degrees Celsius`}>°C</span>

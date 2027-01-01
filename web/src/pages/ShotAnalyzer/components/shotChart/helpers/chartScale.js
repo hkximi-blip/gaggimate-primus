@@ -176,7 +176,7 @@ function formatAxisTick(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return value;
   const rounded = Math.round(numeric);
-  const absolute = Math.abs(rounded).toString().padStart(2, '0');
+  const absolute = Math.abs(rounded).toString();
   return rounded < 0 ? `-${absolute}` : absolute;
 }
 

@@ -23,7 +23,8 @@ const MATCH_ROW_CLASSES = 'bg-primary/7';
 
 function getLibraryDisplayName(item, itemName, isShot) {
   if (!isShot) return itemName.replace(/\.json$/i, '');
-  if (item.source === 'gaggimate') return `#${item.id || itemName}`;
+  if (item.source === 'gaggimate')
+    return cleanName(item.profile || item.profileName || item.name || itemName);
   return cleanName(item.name || item.storageKey || item.id || itemName);
 }
 

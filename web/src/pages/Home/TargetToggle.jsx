@@ -5,9 +5,9 @@ import { Trans } from '@lingui/react/macro';
 
 const TargetToggle = ({ value, onChange }) => {
   const pill = on =>
-    `flex flex-row cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1 text-xs transition-all duration-200 px-8 ${on ? 'bg-primary text-primary-content font-medium' : 'text-base-content/60 hover:text-base-content'}`;
+    `hoyi-pill-control flex-1 cursor-pointer transition-colors duration-150 ${on ? 'bg-primary text-primary-content' : 'text-base-content/70 hover:text-base-content'}`;
   return (
-    <div className='bg-base-200/70 flex min-w-0 rounded-full p-1'>
+    <div className='bg-base-200 flex min-w-0 gap-2 rounded-full p-1'>
       <button className={pill(value === 0)} onClick={() => onChange(0)}>
         <FontAwesomeIcon icon={faClock} className='text-[0.65rem]' />{' '}
         <span>

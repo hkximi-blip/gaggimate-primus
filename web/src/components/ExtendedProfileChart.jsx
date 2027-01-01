@@ -7,28 +7,51 @@ import { useLingui } from '@lingui/react/macro';
 const POINT_INTERVAL = 0.1; // s
 
 const skipped = (ctx, value) => (!ctx.p0.raw.target ? value : undefined);
-const pressureDatasetDefaults = {
-  borderColor: 'rgb(75, 192, 192)',
-  tension: 0.4,
-  cubicInterpolationMode: 'monotone',
-  segment: {
-    borderColor: ctx => skipped(ctx, 'rgba(75, 192, 192, 0.6)'),
-    borderDash: ctx => skipped(ctx, [6, 6]),
-  },
-  spanGaps: true,
-};
 
-const flowDatasetDefaults = {
-  borderColor: 'rgb(255, 192, 192)',
-  tension: 0.4,
-  cubicInterpolationMode: 'monotone',
-  segment: {
-    borderColor: ctx => skipped(ctx, 'rgba(255, 192, 192, 0.6)'),
-    borderDash: ctx => skipped(ctx, [6, 6]),
-  },
-  spanGaps: true,
-  yAxisID: 'y1',
-};
+// Data colors come from the theme tokens (--data-pressure sky blue,
+// --data-flow sage teal) so the target curve matches the legend pills
+// and the history curve in both hoyi and hoyi-light.
+function dataColor(name, fallback) {
+  if (typeof document === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function withAlpha(color, alpha) {
+  const hex = color.match(/^#([0-9a-f]{6})$/i);
+  if (!hex) return color;
+  const n = parseInt(hex[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+function pressureDatasetDefaults() {
+  const color = dataColor('--data-pressure', '#2e6da8');
+  return {
+    borderColor: color,
+    tension: 0.4,
+    cubicInterpolationMode: 'monotone',
+    segment: {
+      borderColor: ctx => skipped(ctx, withAlpha(color, 0.6)),
+      borderDash: ctx => skipped(ctx, [6, 6]),
+    },
+    spanGaps: true,
+  };
+}
+
+function flowDatasetDefaults() {
+  const color = dataColor('--data-flow', '#3f7a5c');
+  return {
+    borderColor: color,
+    tension: 0.4,
+    cubicInterpolationMode: 'monotone',
+    segment: {
+      borderColor: ctx => skipped(ctx, withAlpha(color, 0.6)),
+      borderDash: ctx => skipped(ctx, [6, 6]),
+    },
+    spanGaps: true,
+    yAxisID: 'y1',
+  };
+}
 
 function easeLinear(t) {
   return t;
@@ -84,18 +107,20 @@ function prepareData(phases, target) {
       phaseTime / (currentPhase.transition?.duration || currentPhase.duration),
       currentPhase?.transition?.type || 'linear',
     );
+    const isPower = typeof currentPhase.pump === 'number' && currentPhase.pump > 0;
     currentFlow =
       currentPhase.pump?.target === 'flow'
         ? phaseStartFlow + (effectiveFlow - phaseStartFlow) * alpha
         : currentPhase.pump?.flow || 0;
-    currentPressure =
-      currentPhase.pump?.target === 'pressure'
+    currentPressure = isPower
+      ? (Math.min(currentPhase.pump, 100) / 100) * 9
+      : currentPhase.pump?.target === 'pressure'
         ? phaseStartPressure + (effectivePressure - phaseStartPressure) * alpha
         : currentPhase.pump?.pressure || 0;
     data.push({
       x: time,
       y: target === 'pressure' ? currentPressure : currentFlow,
-      target: currentPhase.pump?.target === target,
+      target: currentPhase.pump?.target === target || (isPower && target === 'pressure'),
     });
     time += POINT_INTERVAL;
     phaseTime += POINT_INTERVAL;
@@ -123,6 +148,7 @@ function makeChartData(
   onPhaseClick,
   isDarkMode = false,
   showPhaseLabels = true,
+  showLegend = true,
 ) {
   const phases = Array.isArray(data?.phases) ? data.phases : [];
   let duration = 0;
@@ -134,12 +160,12 @@ function makeChartData(
     data: {
       datasets: [
         {
-          ...pressureDatasetDefaults,
-          label: t`Pressure`,
+          ...pressureDatasetDefaults(),
+          label: phases.some(ph => typeof ph.pump === 'number' && ph.pump > 0) ? '压力/功率示意' : t`Pressure`,
           data: prepareData(phases, 'pressure'),
         },
         {
-          ...flowDatasetDefaults,
+          ...flowDatasetDefaults(),
           label: t`Flow`,
           data: prepareData(phases, 'flow'),
         },
@@ -155,7 +181,7 @@ function makeChartData(
       plugins: {
         legend: {
           position: 'top',
-          display: true,
+          display: showLegend,
           labels: {
             usePointStyle: true,
             pointStyle: 'line',
@@ -363,6 +389,7 @@ export function ExtendedProfileChart({
   selectedPhase = null,
   onPhaseClick = null,
   showPhaseLabels = true,
+  showLegend = true,
   style,
 }) {
   const { i18n } = useLingui();
@@ -374,7 +401,9 @@ export function ExtendedProfileChart({
     selectedPhase,
     clickable: !!onPhaseClick,
     showPhaseLabels,
+    showLegend,
     darkMode: !!window.matchMedia?.('(prefers-color-scheme: dark)').matches,
+    theme: document.documentElement.dataset.theme || '',
     labelsFit: window.innerWidth >= 520,
     smallScreen: window.innerWidth < 640,
     locale: i18n.locale,
@@ -389,6 +418,7 @@ export function ExtendedProfileChart({
       key.clickable ? index => onPhaseClickRef.current?.(index) : null,
       key.darkMode,
       key.showPhaseLabels,
+      key.showLegend,
     );
   }, [configKey]);
 

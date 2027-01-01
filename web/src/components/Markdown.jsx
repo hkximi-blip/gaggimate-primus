@@ -7,7 +7,7 @@ import { memo } from 'preact/compat';
 
 // Bare URLs don't end in sentence punctuation; a mention isn't part of an email (a@b.com) or npm scope (@a/b).
 const INLINE =
-  /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)<]*[^\s)<.,;:!?])|(?<![\w.])@([\w-]+)(?![\w/-])/g;
+  /\*\*(.+?)\*\*|\*([^\*\n]+)\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)<]*[^\s)<.,;:!?])|(?<![\w.])@([\w-]+)(?![\w/-])/g;
 
 const linkClass = 'link link-primary break-all';
 
@@ -24,8 +24,9 @@ function inline(text) {
   let last = 0;
   for (const m of text.matchAll(INLINE)) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    const [, bold, code, label, href, url, user] = m;
+    const [, bold, italic, code, label, href, url, user] = m;
     if (bold) out.push(<strong>{inline(bold)}</strong>);
+    else if (italic) out.push(<em>{inline(italic)}</em>);
     else if (code) out.push(<code className='bg-base-300 rounded px-1'>{code}</code>);
     else if (label) out.push(<Link href={href}>{label}</Link>);
     else if (url) {
@@ -49,13 +50,15 @@ function MarkdownView({ text }) {
     const line = raw.trimEnd();
     const heading = line.match(/^(#{1,6})\s+(.*)/);
     const item = line.match(/^\s*[*-]\s+(.*)/);
+    const numbered = line.match(/^\s*\d+[.)、]\s*(.*)/);
     if (heading) {
       flush();
       blocks.push({ type: 'h', level: heading[1].length, text: heading[2] });
-    } else if (item) {
+    } else if (item || numbered) {
       para = null;
-      if (!list) blocks.push((list = { type: 'ul', items: [] }));
-      list.items.push(item[1]);
+      const type = numbered ? 'ol' : 'ul';
+      if (!list || list.type !== type) blocks.push((list = { type, items: [] }));
+      list.items.push((item || numbered)[1]);
     } else if (!line.trim()) {
       flush();
     } else if (list && /^\s/.test(line)) {
@@ -78,8 +81,8 @@ function MarkdownView({ text }) {
           >
             {inline(b.text)}
           </h5>
-        ) : b.type === 'ul' ? (
-          <ul key={n} className='list-disc space-y-1 pl-5'>
+        ) : b.type === 'ul' || b.type === 'ol' ? (
+          <ul key={n} className={`${b.type === 'ol' ? 'list-decimal' : 'list-disc'} space-y-1 pl-5`}>
             {b.items.map((i, k) => (
               <li key={k}>{inline(i)}</li>
             ))}

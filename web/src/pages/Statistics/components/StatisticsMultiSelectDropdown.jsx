@@ -501,7 +501,7 @@ export function StatisticsMultiSelectDropdown({
             style={{ maxHeight: `${panelMaxHeight}px`, overflowY: 'auto' }}
           >
             {filteredItems.length === 0 ? (
-              <div className='px-2 py-3 text-xs opacity-60'>
+              <div className='px-2 py-3 text-xs opacity-70'>
                 {showPinnedOnly ? t`No pinned items found.` : t`No items found.`}
               </div>
             ) : (
@@ -530,7 +530,7 @@ export function StatisticsMultiSelectDropdown({
             )}
           </div>
 
-          <div className='border-base-content/8 flex items-center justify-between border-t px-2 py-1.5 text-[10px] opacity-60'>
+          <div className='border-base-content/8 flex items-center justify-between border-t px-2 py-1.5 text-[10px] opacity-70'>
             <span>
               <Trans>Shift = Range</Trans>
             </span>

@@ -61,7 +61,7 @@ export default function TabBar({ tabs, activeTab, onTabChange, basePath, classNa
   return (
     <div className={`relative w-full ${className}`}>
       <div ref={scrollRef} className='w-full scrollbar-none overflow-x-auto'>
-        <div role='tablist' className='tabs tabs-border min-w-full flex-nowrap px-1'>
+        <div role='tablist' className={`tabs tabs-border min-w-full flex-nowrap ${canScrollLeft ? 'pl-10' : 'pl-1'} ${canScrollRight ? 'pr-10' : 'pr-1'}`}>
           {tabs.map(tab => {
             const isActive = tab.id === activeTab;
             const href = basePath ? `${basePath}/${tab.id}` : '#';

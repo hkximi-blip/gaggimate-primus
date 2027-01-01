@@ -84,12 +84,16 @@ function SummaryMetric({ label, unit, value }) {
   );
 }
 
-export function ShotSummaryMetricsRow({ total, className = '' }) {
+export function ShotSummaryMetricsRow({ total, firstDropSec = null, className = '' }) {
   const { t } = useLingui();
   return (
     <div className={className || 'mt-4 flex gap-2 lg:mt-3.5 lg:gap-1.5 xl:mt-4 xl:gap-2'}>
       <SummaryMetric label={t`Duration`} unit='s' value={total?.duration} />
-      <SummaryMetric label={t`Weight`} unit='g' value={total?.weight} />
+      <SummaryMetric label='结束秤重' unit='g' value={total?.weight} />
+      {/* 首滴 only when a scale recorded a sustained crossing. */}
+      {firstDropSec !== null && firstDropSec !== undefined ? (
+        <SummaryMetric label='首滴' unit='s' value={firstDropSec} />
+      ) : null}
       <SummaryMetric label={t`Temperature`} unit='°C' value={total?.tt?.avg} />
     </div>
   );

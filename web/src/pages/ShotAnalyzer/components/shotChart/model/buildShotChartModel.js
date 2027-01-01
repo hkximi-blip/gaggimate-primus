@@ -17,6 +17,7 @@ import {
   buildWaterTooltipSeries,
   createHoverWaterValueGetter,
 } from './waterValues';
+import { detectFirstDropSec } from '../../../../../utils/firstDrop.js';
 
 export function buildShotChartModel({
   shotData,
@@ -62,6 +63,32 @@ export function buildShotChartModel({
     extendedStartX,
     stopIconOverlays,
   });
+  // 首滴 marker: first sustained 0.5 g cup-weight crossing.
+  // Null without scale data -- no line, no label, nothing invented.
+  const firstDropSec = detectFirstDropSec(series.weight);
+  if (firstDropSec !== null) {
+    phaseAnnotations.first_drop = {
+      type: 'line',
+      scaleID: 'x',
+      value: firstDropSec,
+      borderColor: 'rgba(176, 125, 43, 0.8)',
+      borderWidth: 1.5,
+      borderDash: [5, 4],
+      display: true,
+      label: {
+        display: true,
+        content: `首滴 ${firstDropSec.toFixed(1)}s`,
+        position: 'start',
+        backgroundColor: 'rgba(176, 125, 43, 0.16)',
+        color: '#b07d2b',
+        borderColor: 'rgba(176, 125, 43, 0.45)',
+        borderWidth: 1,
+        borderRadius: 999,
+        padding: { x: 7, y: 3 },
+        font: { size: 11, weight: 700 },
+      },
+    };
+  }
   const tempPhaseAnnotations = buildTempPhaseAnnotations(phaseAnnotations);
   const phaseOverviewRows = buildPhaseOverviewRows({ shotData, results });
   const getHoverWaterValuesAtX = createHoverWaterValueGetter({

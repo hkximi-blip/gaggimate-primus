@@ -244,7 +244,7 @@ export function ActiveAnalysisView({
   );
 
   return (
-    <div ref={analysisSectionRef} className='analyzer-mobile-scroll-target animate-fade-in mt-8'>
+    <div ref={analysisSectionRef} className='analyzer-mobile-scroll-target animate-fade-in mt-3 lg:mt-8'>
       {showMobileSubpage ? (
         <div ref={mobileSubpageRef} className='analyzer-mobile-scroll-target space-y-3 lg:hidden'>
           <MobileAnalyzerSubpageHeader
@@ -276,15 +276,15 @@ export function ActiveAnalysisView({
         <div
           className={`grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(14.5rem,17rem)] xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] ${alignmentClass}`}
         >
-          <div className='order-1 min-w-0 lg:order-1'>
+          <div className='order-1 min-w-0 max-lg:flex max-lg:flex-col max-lg:gap-3 lg:order-1'>
             {!isCompareActive && shotDetailsEntries[0]?.shot ? (
-              <div className={mobilePrimaryShellClass}>
+              <div className={`${mobilePrimaryShellClass} max-lg:order-1`}>
                 <ShotMobilePrimaryCards entry={shotDetailsEntries[0]} />
               </div>
             ) : null}
             <div
               key={chartMountKey}
-              className={`shot-chart-card-shell ${chartSurfaceClass} ${compareShellClass} ${singleShellClass}`}
+              className={`shot-chart-card-shell max-lg:order-2 ${chartSurfaceClass} ${compareShellClass} ${singleShellClass}`}
               style={singleDesktopChartStyle}
             >
               <ShotChart

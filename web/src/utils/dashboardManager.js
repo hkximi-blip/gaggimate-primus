@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { safeStorage } from './safeStorage.js';
 
 const DASHBOARD_LAYOUT_KEY = 'dashboardLayout';
 const DASHBOARD_CARD_MODE_KEY = 'dashboardCardMode';
@@ -14,11 +15,8 @@ export const DASHBOARD_CARD_MODES = {
 };
 
 export const getDashboardLayout = () => {
-  if (!globalThis.window?.localStorage) {
-    return DASHBOARD_LAYOUTS.ORDER_FIRST;
-  }
   try {
-    return localStorage.getItem(DASHBOARD_LAYOUT_KEY) || DASHBOARD_LAYOUTS.ORDER_FIRST;
+    return safeStorage.getItem(DASHBOARD_LAYOUT_KEY) || DASHBOARD_LAYOUTS.ORDER_FIRST;
   } catch {
     return DASHBOARD_LAYOUTS.ORDER_FIRST;
   }
@@ -29,7 +27,7 @@ export const dashboardLayoutSignal = signal(getDashboardLayout());
 export const setDashboardLayout = layout => {
   if (layout === null || layout === undefined) return false;
   try {
-    localStorage.setItem(DASHBOARD_LAYOUT_KEY, layout);
+    safeStorage.setItem(DASHBOARD_LAYOUT_KEY, layout);
     dashboardLayoutSignal.value = layout;
     return true;
   } catch {
@@ -38,11 +36,8 @@ export const setDashboardLayout = layout => {
 };
 
 export const getDashboardCardMode = () => {
-  if (!globalThis.window?.localStorage) {
-    return DASHBOARD_CARD_MODES.SINGLE;
-  }
   try {
-    return localStorage.getItem(DASHBOARD_CARD_MODE_KEY) || DASHBOARD_CARD_MODES.SINGLE;
+    return safeStorage.getItem(DASHBOARD_CARD_MODE_KEY) || DASHBOARD_CARD_MODES.SINGLE;
   } catch {
     return DASHBOARD_CARD_MODES.SINGLE;
   }
@@ -52,7 +47,7 @@ export const dashboardCardModeSignal = signal(getDashboardCardMode());
 
 export const setDashboardCardMode = mode => {
   try {
-    localStorage.setItem(DASHBOARD_CARD_MODE_KEY, mode);
+    safeStorage.setItem(DASHBOARD_CARD_MODE_KEY, mode);
     dashboardCardModeSignal.value = mode;
     return true;
   } catch {
@@ -76,11 +71,8 @@ export const getMetricOrder = () => {
   const isMobile = isMobileViewport();
   const defaultOrder = isMobile ? [...DEFAULT_METRIC_ORDER_MOBILE] : [...DEFAULT_METRIC_ORDER];
 
-  if (!globalThis.window?.localStorage) {
-    return [...defaultOrder];
-  }
   try {
-    const stored = localStorage.getItem(DASHBOARD_METRICS_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_METRICS_KEY);
     return stored ? JSON.parse(stored) : [...defaultOrder];
   } catch {
     return [...defaultOrder];
@@ -92,7 +84,7 @@ export const metricOrderSignal = signal(getMetricOrder());
 export const setMetricOrder = ids => {
   if (!Array.isArray(ids)) return false;
   try {
-    localStorage.setItem(DASHBOARD_METRICS_KEY, JSON.stringify(ids));
+    safeStorage.setItem(DASHBOARD_METRICS_KEY, JSON.stringify(ids));
     metricOrderSignal.value = ids;
     return true;
   } catch {
@@ -108,20 +100,17 @@ const DOSE_PANEL_INITIALIZED_KEY = 'smartDosePanelInitialized';
 const DEFAULT_PANEL_ORDER = ['mode', 'profile', 'metrics', 'dose', 'watertank', 'action'];
 
 export const getPanelOrder = () => {
-  if (!globalThis.window?.localStorage) {
-    return [...DEFAULT_PANEL_ORDER];
-  }
   try {
-    const stored = localStorage.getItem(DASHBOARD_PANELS_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_PANELS_KEY);
     const ids = stored ? JSON.parse(stored) : [...DEFAULT_PANEL_ORDER];
     // Add the new panel once to existing layouts; later explicit removal is respected.
-    if (!localStorage.getItem(DOSE_PANEL_INITIALIZED_KEY)) {
+    if (!safeStorage.getItem(DOSE_PANEL_INITIALIZED_KEY)) {
       if (!ids.includes('dose')) {
         const actionIndex = ids.indexOf('action');
         ids.splice(actionIndex < 0 ? ids.length : actionIndex, 0, 'dose');
       }
-      if (stored) localStorage.setItem(DASHBOARD_PANELS_KEY, JSON.stringify(ids));
-      localStorage.setItem(DOSE_PANEL_INITIALIZED_KEY, 'true');
+      if (stored) safeStorage.setItem(DASHBOARD_PANELS_KEY, JSON.stringify(ids));
+      safeStorage.setItem(DOSE_PANEL_INITIALIZED_KEY, 'true');
     }
     return ids;
   } catch {
@@ -134,7 +123,7 @@ export const panelOrderSignal = signal(getPanelOrder());
 export const setPanelOrder = ids => {
   if (!Array.isArray(ids)) return false;
   try {
-    localStorage.setItem(DASHBOARD_PANELS_KEY, JSON.stringify(ids));
+    safeStorage.setItem(DASHBOARD_PANELS_KEY, JSON.stringify(ids));
     panelOrderSignal.value = ids;
     return true;
   } catch {
@@ -147,9 +136,8 @@ export const setPanelOrder = ids => {
 const DASHBOARD_STICKY_BOTTOM_KEY = 'dashboardStickyBottom';
 
 export const getStickyBottom = () => {
-  if (!globalThis.window?.localStorage) return true;
   try {
-    return localStorage.getItem(DASHBOARD_STICKY_BOTTOM_KEY) !== 'false';
+    return safeStorage.getItem(DASHBOARD_STICKY_BOTTOM_KEY) !== 'false';
   } catch {
     return true;
   }
@@ -159,7 +147,7 @@ export const stickyBottomSignal = signal(getStickyBottom());
 
 export const setStickyBottom = value => {
   try {
-    localStorage.setItem(DASHBOARD_STICKY_BOTTOM_KEY, String(value));
+    safeStorage.setItem(DASHBOARD_STICKY_BOTTOM_KEY, String(value));
     stickyBottomSignal.value = value;
     return true;
   } catch {
@@ -172,9 +160,8 @@ export const setStickyBottom = value => {
 const DASHBOARD_STICKY_TOP_KEY = 'dashboardStickyTop';
 
 export const getStickyTop = () => {
-  if (!globalThis.window?.localStorage) return false;
   try {
-    return localStorage.getItem(DASHBOARD_STICKY_TOP_KEY) === 'true';
+    return safeStorage.getItem(DASHBOARD_STICKY_TOP_KEY) === 'true';
   } catch {
     return false;
   }
@@ -184,7 +171,7 @@ export const stickyTopSignal = signal(getStickyTop());
 
 export const setStickyTop = value => {
   try {
-    localStorage.setItem(DASHBOARD_STICKY_TOP_KEY, String(value));
+    safeStorage.setItem(DASHBOARD_STICKY_TOP_KEY, String(value));
     stickyTopSignal.value = value;
     return true;
   } catch {
@@ -197,9 +184,8 @@ export const setStickyTop = value => {
 const DASHBOARD_SHOW_RECENT_SHOTS_KEY = 'dashboardShowRecentShots';
 
 export const getShowRecentShots = () => {
-  if (!globalThis.window?.localStorage) return false;
   try {
-    return localStorage.getItem(DASHBOARD_SHOW_RECENT_SHOTS_KEY) === 'true';
+    return safeStorage.getItem(DASHBOARD_SHOW_RECENT_SHOTS_KEY) === 'true';
   } catch {
     return false;
   }
@@ -209,7 +195,7 @@ export const showRecentShotsSignal = signal(getShowRecentShots());
 
 export const setShowRecentShots = value => {
   try {
-    localStorage.setItem(DASHBOARD_SHOW_RECENT_SHOTS_KEY, String(value));
+    safeStorage.setItem(DASHBOARD_SHOW_RECENT_SHOTS_KEY, String(value));
     showRecentShotsSignal.value = value;
     return true;
   } catch {
@@ -222,9 +208,8 @@ export const setShowRecentShots = value => {
 const DASHBOARD_METRICS_COLUMNS_KEY = 'dashboardMetricsColumns';
 
 export const getMetricsColumns = () => {
-  if (!globalThis.window?.localStorage) return 3;
   try {
-    const stored = localStorage.getItem(DASHBOARD_METRICS_COLUMNS_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_METRICS_COLUMNS_KEY);
     const n = stored ? Number.parseInt(stored, 10) : 3;
     return Number.isFinite(n) && n >= 1 && n <= 4 ? n : 3;
   } catch {
@@ -237,7 +222,7 @@ export const metricsColumnsSignal = signal(getMetricsColumns());
 export const setMetricsColumns = n => {
   if (!Number.isInteger(n) || n < 1 || n > 4) return false;
   try {
-    localStorage.setItem(DASHBOARD_METRICS_COLUMNS_KEY, String(n));
+    safeStorage.setItem(DASHBOARD_METRICS_COLUMNS_KEY, String(n));
     metricsColumnsSignal.value = n;
     return true;
   } catch {
@@ -254,9 +239,8 @@ export const getCompactPanels = () => {
   const isMobile = isMobileViewport();
   const defaultPanels = isMobile ? [...DEFAULT_COMPACT_PANELS_MOBILE] : [];
 
-  if (!globalThis.window?.localStorage) return defaultPanels;
   try {
-    const stored = localStorage.getItem(DASHBOARD_COMPACT_PANELS_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_COMPACT_PANELS_KEY);
     return stored ? JSON.parse(stored) : defaultPanels;
   } catch {
     return defaultPanels;
@@ -268,7 +252,7 @@ export const compactPanelsSignal = signal(getCompactPanels());
 export const setCompactPanels = ids => {
   if (!Array.isArray(ids)) return false;
   try {
-    localStorage.setItem(DASHBOARD_COMPACT_PANELS_KEY, JSON.stringify(ids));
+    safeStorage.setItem(DASHBOARD_COMPACT_PANELS_KEY, JSON.stringify(ids));
     compactPanelsSignal.value = ids;
     return true;
   } catch {
@@ -292,11 +276,8 @@ export const METRICS_LAST_ROW_FILLS = {
 };
 
 export const getMetricsLastRowFill = () => {
-  if (!globalThis.window?.localStorage) {
-    return METRICS_LAST_ROW_FILLS.EVEN;
-  }
   try {
-    const stored = localStorage.getItem(DASHBOARD_METRICS_LAST_ROW_FILL_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_METRICS_LAST_ROW_FILL_KEY);
     const valid = Object.values(METRICS_LAST_ROW_FILLS);
     return stored && valid.includes(stored) ? stored : METRICS_LAST_ROW_FILLS.EVEN;
   } catch {
@@ -309,7 +290,7 @@ export const metricsLastRowFillSignal = signal(getMetricsLastRowFill());
 export const setMetricsLastRowFill = value => {
   if (!Object.values(METRICS_LAST_ROW_FILLS).includes(value)) return false;
   try {
-    localStorage.setItem(DASHBOARD_METRICS_LAST_ROW_FILL_KEY, value);
+    safeStorage.setItem(DASHBOARD_METRICS_LAST_ROW_FILL_KEY, value);
     metricsLastRowFillSignal.value = value;
     return true;
   } catch {
@@ -322,9 +303,8 @@ export const setMetricsLastRowFill = value => {
 const DASHBOARD_PROFILE_CHART_HEIGHT_KEY = 'dashboardProfileChartHeight';
 
 export const getProfileChartHeight = () => {
-  if (!globalThis.window?.localStorage) return 128;
   try {
-    const stored = localStorage.getItem(DASHBOARD_PROFILE_CHART_HEIGHT_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_PROFILE_CHART_HEIGHT_KEY);
     const n = stored ? Number.parseInt(stored, 10) : 128;
     return Number.isFinite(n) && n >= 64 && n <= 256 ? n : 128;
   } catch {
@@ -337,7 +317,7 @@ export const profileChartHeightSignal = signal(getProfileChartHeight());
 export const setProfileChartHeight = n => {
   if (!Number.isInteger(n) || n < 64 || n > 256) return false;
   try {
-    localStorage.setItem(DASHBOARD_PROFILE_CHART_HEIGHT_KEY, String(n));
+    safeStorage.setItem(DASHBOARD_PROFILE_CHART_HEIGHT_KEY, String(n));
     profileChartHeightSignal.value = n;
     return true;
   } catch {
@@ -355,11 +335,8 @@ export const COLUMN_SPACINGS = {
 };
 
 export const getColumnSpacing = () => {
-  if (!globalThis.window?.localStorage) {
-    return COLUMN_SPACINGS.START;
-  }
   try {
-    const stored = localStorage.getItem(DASHBOARD_COLUMN_SPACING_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_COLUMN_SPACING_KEY);
     const valid = Object.values(COLUMN_SPACINGS);
     return stored && valid.includes(stored) ? stored : COLUMN_SPACINGS.START;
   } catch {
@@ -372,7 +349,7 @@ export const columnSpacingSignal = signal(getColumnSpacing());
 export const setColumnSpacing = value => {
   if (!Object.values(COLUMN_SPACINGS).includes(value)) return false;
   try {
-    localStorage.setItem(DASHBOARD_COLUMN_SPACING_KEY, value);
+    safeStorage.setItem(DASHBOARD_COLUMN_SPACING_KEY, value);
     columnSpacingSignal.value = value;
     return true;
   } catch {
@@ -386,11 +363,8 @@ const DASHBOARD_SHOT_METRIC_SLOTS_KEY = 'dashboardShotMetricSlots';
 const DEFAULT_SHOT_METRIC_SLOTS = ['duration', 'weight', 'maxPressure'];
 
 export const getShotMetricSlots = () => {
-  if (!globalThis.window?.localStorage) {
-    return [...DEFAULT_SHOT_METRIC_SLOTS];
-  }
   try {
-    const stored = localStorage.getItem(DASHBOARD_SHOT_METRIC_SLOTS_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_SHOT_METRIC_SLOTS_KEY);
     return stored ? JSON.parse(stored) : [...DEFAULT_SHOT_METRIC_SLOTS];
   } catch {
     return [...DEFAULT_SHOT_METRIC_SLOTS];
@@ -402,7 +376,7 @@ export const shotMetricSlotsSignal = signal(getShotMetricSlots());
 export const setShotMetricSlots = slots => {
   if (!Array.isArray(slots) || slots.length !== 3) return false;
   try {
-    localStorage.setItem(DASHBOARD_SHOT_METRIC_SLOTS_KEY, JSON.stringify(slots));
+    safeStorage.setItem(DASHBOARD_SHOT_METRIC_SLOTS_KEY, JSON.stringify(slots));
     shotMetricSlotsSignal.value = slots;
     return true;
   } catch {
@@ -423,9 +397,8 @@ export const setClock24h = value => {
 const DASHBOARD_RECENT_SHOT_COUNT_KEY = 'dashboardRecentShotCount';
 
 export const getRecentShotCount = () => {
-  if (!globalThis.window?.localStorage) return 4;
   try {
-    const stored = localStorage.getItem(DASHBOARD_RECENT_SHOT_COUNT_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_RECENT_SHOT_COUNT_KEY);
     const n = stored ? Number.parseInt(stored, 10) : 4;
     return Number.isFinite(n) && n >= 1 && n <= 8 ? n : 4;
   } catch {
@@ -438,7 +411,7 @@ export const recentShotCountSignal = signal(getRecentShotCount());
 export const setRecentShotCount = n => {
   if (!Number.isInteger(n) || n < 1 || n > 8) return false;
   try {
-    localStorage.setItem(DASHBOARD_RECENT_SHOT_COUNT_KEY, String(n));
+    safeStorage.setItem(DASHBOARD_RECENT_SHOT_COUNT_KEY, String(n));
     recentShotCountSignal.value = n;
     return true;
   } catch {
@@ -517,13 +490,12 @@ const DASHBOARD_SETTING_BINDINGS = [
 ];
 
 export const getDashboardMode = () => {
-  if (!globalThis.window?.localStorage) return DASHBOARD_MODES.SIMPLE;
   try {
-    const stored = localStorage.getItem(DASHBOARD_MODE_KEY);
+    const stored = safeStorage.getItem(DASHBOARD_MODE_KEY);
     if (Object.values(DASHBOARD_MODES).includes(stored)) return stored;
     // No mode stored yet: keep existing customizations on Customize; new users
     // start on the Simple preset (identical to the previous default dashboard).
-    const hasCustomization = Object.keys(localStorage).some(
+    const hasCustomization = safeStorage.keys().some(
       k => k.startsWith('dashboard') && k !== DASHBOARD_MODE_KEY,
     );
     return hasCustomization ? DASHBOARD_MODES.CUSTOM : DASHBOARD_MODES.SIMPLE;
@@ -549,7 +521,7 @@ const applyDashboardSettings = mode => {
 export const setDashboardMode = mode => {
   if (!Object.values(DASHBOARD_MODES).includes(mode)) return false;
   try {
-    localStorage.setItem(DASHBOARD_MODE_KEY, mode);
+    safeStorage.setItem(DASHBOARD_MODE_KEY, mode);
   } catch {
     // Persisting failed — still apply the mode for this session.
   }

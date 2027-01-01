@@ -6,7 +6,10 @@ import {
 } from '../constants';
 
 export function readCssColorVar(variableName, fallback) {
-  const rootElement = globalThis.window?.document?.documentElement;
+  // Prefer the analyzer page scope so v2 token overrides apply to canvas.
+  const rootElement =
+    globalThis.window?.document?.querySelector('.shot-analyzer-page') ||
+    globalThis.window?.document?.documentElement;
   if (rootElement) {
     const value = globalThis.window
       .getComputedStyle(rootElement)

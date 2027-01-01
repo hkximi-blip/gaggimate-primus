@@ -1,4 +1,4 @@
-import { resolveProfilePhaseIndices } from './profilePhases.js';
+import { isGibberishPhaseName, resolveProfilePhaseIndices } from './profilePhases.js';
 /** Orchestrates full-shot aggregation while delegating phase-level decisions. */
 
 import { t } from '@lingui/core/macro';
@@ -30,7 +30,7 @@ const CONFIGURED_SCALE_DELAY_WARNING_THRESHOLD_MS = 1400;
 function buildPhaseNameMap(phaseTransitions = []) {
   const transitions = Array.isArray(phaseTransitions) ? phaseTransitions : [];
   return transitions.reduce((map, pt) => {
-    map[pt.phaseNumber] = pt.phaseName;
+    if (!isGibberishPhaseName(pt.phaseName)) map[pt.phaseNumber] = pt.phaseName;
     return map;
   }, {});
 }

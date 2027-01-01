@@ -89,3 +89,97 @@
 .shot-analyzer-page .shot-analyzer-action-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.6);
 }
+
+/* ---- v2 unification (2026-12-30): same language as history/profiles.
+   Light minimal, sage signature, solid numerals, capsule labels.
+   Presentation only; no analyzer logic lives here. ---- */
+.shot-analyzer-page .app-card-surface {
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 9%, transparent);
+  box-shadow: none;
+}
+.shot-analyzer-page .btn {
+  border-radius: 9999px;
+  box-shadow: none;
+}
+.shot-analyzer-page .input,
+.shot-analyzer-page .textarea,
+.shot-analyzer-page .select {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-base-content) 4%, transparent);
+  border-color: color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  font-size: 14px;
+}
+.shot-analyzer-page input[type='number'],
+.shot-analyzer-page table td,
+.shot-analyzer-page table th {
+  font-variant-numeric: tabular-nums;
+}
+.shot-analyzer-page table {
+  border-collapse: collapse;
+}
+.shot-analyzer-page table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent);
+}
+.shot-analyzer-page table td {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-base-content) 6%, transparent);
+}
+.shot-analyzer-page table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+}
+.shot-analyzer-page .badge {
+  border-radius: 9999px;
+  font-size: 12px;
+  padding: 2px 10px;
+}
+.shot-analyzer-page {
+  --analyzer-pressure-anchor: var(--data-pressure);
+  --analyzer-pressure-text: var(--data-pressure);
+  --analyzer-target-pressure-anchor: var(--data-pressure);
+  --analyzer-target-pressure-text: var(--data-pressure);
+  --analyzer-flow-anchor: var(--data-flow);
+  --analyzer-flow-text: var(--data-flow);
+  --analyzer-target-flow-anchor: var(--data-flow);
+  --analyzer-target-flow-text: var(--data-flow);
+  --analyzer-puckflow-anchor: var(--data-puck-flow);
+  --analyzer-puckflow-text: var(--data-puck-flow);
+  --analyzer-temp-anchor: var(--data-temp);
+  --analyzer-temp-text: var(--data-temp);
+  --analyzer-target-temp-anchor: var(--data-temp);
+  --analyzer-target-temp-text: var(--data-temp);
+  --analyzer-weight-anchor: var(--data-weight);
+  --analyzer-weight-text: var(--data-weight);
+  --analyzer-weightflow-anchor: var(--data-weight);
+  --analyzer-weightflow-text: var(--data-weight);
+  --analyzer-stop-label: #9a9a92;
+  --analyzer-warning-orange: var(--data-temp);
+}
+
+/* Narrow: curve first, metric preview below the chart (not above it). */
+@media (max-width: 1023px) {
+  .shot-analyzer-page .shot-chart-hover-surface > .shot-chart-interaction-layer {
+    order: 1;
+  }
+  .shot-analyzer-page .shot-chart-hover-surface > .shot-chart-tooltip--static-compact-single-paged {
+    order: 2;
+  }
+}
+
+/* Keyboard hints only where a fine pointer + hover exist (desktop); hidden on iPad/touch. */
+@media (max-width: 767px), not all and (hover: hover) and (pointer: fine) {
+  .shot-analyzer-page .analyzer-keyboard-hints {
+    display: none;
+  }
+}
+
+/* Disabled actions stay legible (Claude review): daisyUI default is too faint, esp. dark. */
+.shot-analyzer-page .btn:disabled,
+.shot-analyzer-page .btn[disabled] {
+  opacity: 0.55;
+  color: color-mix(in srgb, var(--color-base-content) 75%, transparent);
+}

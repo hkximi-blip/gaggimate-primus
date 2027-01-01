@@ -169,6 +169,8 @@ export function AnalyzerActionBar({
             onShowStats={onShowStats}
           />
 
+          {hasDisplayShot ? (
+            <>
           <MobileStatusActionsMenu
             buttonClasses={`${actionButtonClasses} px-2.5 sm:hidden`}
             handleImportClick={handleImportClick}
@@ -187,6 +189,8 @@ export function AnalyzerActionBar({
             modeButtonRef={modeButtonRef}
             showImportModeToggle={showImportModeToggle}
           />
+            </>
+          ) : null}
 
           <input
             ref={fileInputRef}
@@ -195,6 +199,7 @@ export function AnalyzerActionBar({
             accept='.slog,.json'
             onChange={handleFileSelect}
             className='hidden'
+            data-analyzer-import-input='true'
             disabled={isImporting}
           />
         </div>

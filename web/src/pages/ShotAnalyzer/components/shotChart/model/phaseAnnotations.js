@@ -11,6 +11,17 @@ import { getPhaseName } from '../helpers';
 import { getDisplayStopReasonParts } from '../../../utils/analyzerUtils';
 import { getLastNonExtendedIndex } from '../../../services/analyzer/weightRate';
 import { isWeightType } from '../../../services/analyzer/exitReasons.js';
+import { cleanPhaseName } from '../../../services/analyzer/profilePhases.js';
+
+// Low-saturation phase bands: distinguish stages without competing with curves.
+export const PHASE_BAND_COLORS = [
+  'rgba(122, 154, 130, 0.17)', // sage
+  'rgba(106, 141, 178, 0.17)', // muted blue
+  'rgba(196, 154, 108, 0.17)', // sand
+  'rgba(178, 122, 138, 0.17)', // muted rose
+  'rgba(104, 160, 158, 0.17)', // teal
+  'rgba(146, 134, 184, 0.17)', // lavender
+];
 
 function getRecordedStopActualValue(phase) {
   if (phase?.exit?.source !== 'recorded') return null;
@@ -208,9 +219,10 @@ function createPhaseSeparatorAnnotation({ value }) {
     type: 'line',
     scaleID: 'x',
     value,
-    borderColor: 'transparent',
-    borderWidth: 0,
-    display: false,
+    borderColor: '#9A9A92',
+    borderWidth: 1,
+    borderDash: [4, 4],
+    display: true,
     label: {
       display: false,
     },
@@ -286,7 +298,7 @@ function createStopLabelAnnotation({
   yAdjust,
   fontSize,
   calloutBorderWidth,
-  color = '#dc2626',
+  color = '#9A9A92',
 }) {
   return {
     type: 'label',
@@ -296,7 +308,7 @@ function createStopLabelAnnotation({
     yValue,
     display: false,
     content: [String(displayNumber)],
-    backgroundColor: color,
+    backgroundColor: 'transparent',
     borderRadius: 999,
     borderWidth: 0,
     color,
@@ -325,7 +337,7 @@ function addStopIconOverlay({
   yScaleID,
   xOffset,
   yOffset,
-  color = '#ffffff',
+  color = '#9A9A92',
 }) {
   const stopIcon = STOP_ICON_BY_TYPE[exitType];
   if (!stopIcon) return;
@@ -393,7 +405,7 @@ function addTransitionStopAnnotation({
     yScaleID,
     xOffset: STOP_BADGE_X_ADJUST,
     yOffset: STOP_BADGE_Y_ADJUST,
-    color: '#ffffff',
+    color: '#9A9A92',
   });
 }
 
@@ -509,6 +521,9 @@ function addPhaseLabelOverlays({
     phaseLabelOverlays.push({
       key: `phase_label_${index}`,
       label: getPhaseLabel(phaseStart.zeroBased),
+      index,
+      startX: phaseStart.time,
+      endX: nextTime,
       xValue: phaseStart.time + (nextTime - phaseStart.time) / 2,
       usePhaseNumbers,
       display: visibility.phaseNames,
@@ -541,7 +556,8 @@ function addPhaseBackgroundRanges({
         startX: boundaries[boundaryIndex],
         endX: boundaries[boundaryIndex + 1],
         visible: visibility.phaseNames,
-        shaded: rangeIndex % 2 === 0,
+        shaded: true,
+        color: PHASE_BAND_COLORS[index % PHASE_BAND_COLORS.length],
       });
       rangeIndex += 1;
     }
@@ -579,8 +595,9 @@ function addFinalWeightStopLines({ phaseAnnotations, stopTimeSec, yScaleID, yVal
     yMin: yValue,
     yMax: context => getShiftedScaleValue(context, yScaleID, yValue, WEIGHT_STOP_LEFT_Y_ADJUST),
     display: false,
-    borderColor: '#dc2626',
-    borderWidth: 2.5,
+    borderColor: '#9A9A92',
+    borderWidth: 1,
+    borderDash: [4, 4],
   };
 }
 
@@ -672,7 +689,7 @@ function addFinalStopAnnotations({
     yScaleID,
     xOffset: xAdjust,
     yOffset: yAdjust,
-    color: '#ffffff',
+    color: '#9A9A92',
   });
 }
 
@@ -691,8 +708,10 @@ export function buildPhaseOverviewRows({ shotData, results }) {
 
       return {
         phaseNumber: zeroBasedPhaseNumber + 1,
-        phaseName:
+        phaseName: cleanPhaseName(
           phase?.displayName || phase?.name || getPhaseName(shotData, zeroBasedPhaseNumber),
+          index,
+        ),
         skipNotice,
         stopReason: stopReason || '-',
         stopValue: getPhaseStopValue(phase),
@@ -732,7 +751,7 @@ export function buildPhaseOverviewRows({ shotData, results }) {
   const profilePhases = Array.isArray(shotData?.profile?.phases) ? shotData.profile.phases : [];
   return profilePhases.map((phase, index) => ({
     phaseNumber: index + 1,
-    phaseName: phase?.displayName || phase?.name || getPhaseName(shotData, index),
+    phaseName: cleanPhaseName(phase?.displayName || phase?.name || getPhaseName(shotData, index), index),
     stopReason: '-',
     stopValue: '-',
     stopTargetValue: null,
@@ -759,10 +778,15 @@ export function buildPhaseAnnotations({
   if (!hasPhaseTransitions) return phaseAnnotations;
 
   const phaseNameCache = buildPhaseNameCache(shotData);
-  const getPhaseLabel = zeroBasedNum =>
-    usePhaseNumbers
-      ? String(zeroBasedNum + 1)
-      : phaseNameCache.get(zeroBasedNum) || getPhaseName(shotData, zeroBasedNum);
+  const getPhaseLabel = zeroBasedNum => {
+    if (usePhaseNumbers) return String(zeroBasedNum + 1);
+    const name = cleanPhaseName(
+      phaseNameCache.get(zeroBasedNum) || getPhaseName(shotData, zeroBasedNum),
+      zeroBasedNum,
+    );
+    // Number + name so narrow charts still identify the stage.
+    return /^(阶段|Phase)\s*\d+/.test(name) ? name : `${zeroBasedNum + 1} ${name}`;
+  };
   const phaseStarts = buildPhaseStarts({ shotData, samples, maxTime, resolvePhaseNumber });
 
   addPhaseSeparatorAndStops({

@@ -5,7 +5,7 @@ import { faTint } from '@fortawesome/free-solid-svg-icons/faTint';
 import { Trans, useLingui } from '@lingui/react/macro';
 
 // Press-and-hold aware: a hold-to-flush (flush duration 0) runs until the pointer or key is released.
-export function FlushButton({ className, isFlushing, startFlush, stopFlush }) {
+export function FlushButton({ className, isFlushing, startFlush, stopFlush, disabled = false, label }) {
   const { t } = useLingui();
   // The release is caught on the window so it still arrives when the pointer left the button.
   useEffect(() => {
@@ -30,14 +30,16 @@ export function FlushButton({ className, isFlushing, startFlush, stopFlush }) {
   return (
     <button
       type='button'
+      disabled={disabled}
       className={`${className} ${isFlushing ? 'btn-active' : ''}`}
-      onPointerDown={startFlush}
-      onKeyDown={onKeyDown}
+      onPointerDown={disabled ? undefined : startFlush}
+      onKeyDown={disabled ? undefined : onKeyDown}
       onKeyUp={onKeyUp}
       aria-pressed={isFlushing}
-      aria-label={t`Flush water`}
+      aria-label={label ? (isFlushing ? '冲洗中，松开停止' : '冲洗') : t`Flush water`}
     >
-      <FontAwesomeIcon icon={faTint} /> <Trans context='action'>Flush</Trans>
+      <FontAwesomeIcon icon={faTint} />{' '}
+      {label ? <span>{isFlushing ? '冲洗中' : label}</span> : <Trans context='action'>Flush</Trans>}
     </button>
   );
 }
@@ -47,4 +49,6 @@ FlushButton.propTypes = {
   isFlushing: PropTypes.bool.isRequired,
   startFlush: PropTypes.func.isRequired,
   stopFlush: PropTypes.func.isRequired,
+  disabled: PropTypes.bool,
+  label: PropTypes.string,
 };

@@ -47,7 +47,7 @@ function getDefaultSingleChartVisibility() {
   return {
     ...INITIAL_VISIBILITY,
     // Keep the first mobile view quiet; persisted user choices still take precedence.
-    phaseNames: showContextOverlaysByDefault,
+    phaseNames: true, // owner: phase color bands + names always visible
     stops: showContextOverlaysByDefault,
   };
 }

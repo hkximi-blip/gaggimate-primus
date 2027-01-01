@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useContext, useRef, useCallback } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
-import { Trans } from '@lingui/react/macro';
 import { LibraryPanel } from '../components/LibraryPanel';
 import { EmptyState } from '../components/EmptyState.jsx';
 import { useAnalyzerMobileSubpageNavigation } from '../components/useAnalyzerMobileSubpageNavigation';
@@ -21,6 +20,8 @@ import {
   saveToStorage,
 } from '../utils/analyzerUtils';
 import { ActiveAnalysisView } from './ActiveAnalysisView';
+import { AiAdviceCard } from '../../../components/AiAdviceCard.jsx';
+import { localCurveInterpretation } from '../../../services/localAdvice.js';
 import { clearCompareSelectionState, executeCompareSelectionLoad } from './compareSelection';
 import {
   PROFILE_AUTO_MATCH_INITIAL_DELAY_MS,
@@ -42,6 +43,30 @@ import {
   persistStatisticsInitialContext,
 } from './shotAnalyzerViewModel';
 import { useDesktopShotDetailsHeight } from './useDesktopShotDetailsHeight';
+
+
+// Curve anomaly stats from raw samples (cp pressure bar, fl flow,
+// ct temperature): peak, largest 2s pressure drop, flow spike.
+function curveStats(shot) {
+  const samples = (shot?.samples ?? []).filter(s => Number.isFinite(s.cp));
+  if (samples.length < 5) return null;
+  const peakPressure = Math.max(...samples.map(s => s.cp));
+  let pressureDrop = 0;
+  for (let i = 0; i < samples.length; i++) {
+    for (let j = i + 1; j < samples.length && samples[j].t - samples[i].t <= 2000; j++) {
+      pressureDrop = Math.max(pressureDrop, samples[i].cp - samples[j].cp);
+    }
+  }
+  const flows = samples.map(s => s.fl).filter(Number.isFinite);
+  const flowSpike = flows.length > 5 && Math.max(...flows) > 5;
+  const temps = samples.map(s => s.ct).filter(Number.isFinite);
+  return {
+    durationSec: (samples.at(-1).t - samples[0].t) / 1000,
+    peakPressure, pressureDrop, flowSpike,
+    tempRange: temps.length ? Math.max(...temps) - Math.min(...temps) : null,
+    sampleCount: samples.length,
+  };
+}
 
 export function ShotAnalyzer() {
   const apiService = useContext(ApiServiceContext);
@@ -957,10 +982,8 @@ export function ShotAnalyzer() {
   return (
     <div className='shot-analyzer-page pb-20'>
       {/* Header */}
-      <div className='mb-4 flex flex-row items-center gap-2'>
-        <h2 className='flex-grow text-2xl font-bold sm:text-3xl'>
-          <Trans>Deep Dive Shot Analyzer</Trans>
-        </h2>
+      <div className='mb-4 flex flex-row items-end gap-3'>
+        <h2 className='text-2xl font-bold tracking-tight'>萃取分析</h2>
       </div>
 
       <div className='w-full'>
@@ -1046,8 +1069,22 @@ export function ShotAnalyzer() {
             singleDesktopChartStyle={singleDesktopChartStyle}
             singleDesktopDetailsHeight={singleDesktopDetailsHeight}
           />
+        ) : null}
+        {currentShot ? (
+          <div className='mt-[13px]'>
+            <AiAdviceCard
+              title='曲线解读'
+              buttonLabel='AI 解读曲线'
+              feature='curve-interpret'
+              system='你是萃取曲线分析师。基于给出的曲线统计（峰值压力、压力骤降、流量尖峰、温度波动、时长），用中文指出异常点与通道效应嫌疑及下杯调整。只用给出的数据，不编造采样细节；只建议不改参数。'
+              buildUser={() => JSON.stringify({ shot: currentShotName, stats: curveStats(currentShot) })}
+              localText={() => localCurveInterpretation(curveStats(currentShot))}
+              hint='按压力骤降/流量尖峰/温度波动查异常与通道嫌疑。无 AI 时本地规则。'
+            />
+          </div>
         ) : (
-          <div className='mt-6'>
+          // Slot already adds 12px (STATUS_BAR_CARD_GAP); +13px = 25px actual card gap.
+          <div className='mt-[13px]'>
             <EmptyState loading={loading} />
           </div>
         )}

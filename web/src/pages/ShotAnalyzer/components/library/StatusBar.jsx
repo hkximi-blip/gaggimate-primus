@@ -18,7 +18,7 @@ import { getLoadedNameLabel } from './libraryDisplay';
 function getProfileBadgeClasses({ isMismatch, currentProfile, badgeBaseClass, loadedShadowClass }) {
   if (isMismatch) return `${badgeBaseClass} ${loadedShadowClass} border-transparent text-white`;
   if (currentProfile) {
-    return `${badgeBaseClass} ${loadedShadowClass} bg-primary border-primary text-primary-content`;
+    return `${badgeBaseClass} ${loadedShadowClass} bg-base-100 border-primary/45 text-base-content hover:bg-primary/6`;
   }
   return `${badgeBaseClass} border-base-content/15 bg-transparent text-base-content/70 shadow-none hover:bg-base-content/5`;
 }
@@ -28,7 +28,7 @@ function getShotBadgeClasses({ ghosted, badgeBaseClass, currentShot }) {
     return getGhostedBadgeClasses(badgeBaseClass, Boolean(currentShot));
   }
   if (currentShot) {
-    return `${badgeBaseClass} bg-primary border-primary text-primary-content`;
+    return `${badgeBaseClass} bg-base-100 border-primary/45 text-base-content hover:bg-primary/6`;
   }
   return `${badgeBaseClass} border-base-content/15 bg-transparent text-base-content/70 shadow-none hover:bg-base-content/5`;
 }
@@ -52,15 +52,26 @@ function getProfileBadgeTitle(isMismatch) {
 function getCompareSlotBadgeClasses({ currentShot, ghosted }) {
   if (!currentShot) return 'bg-base-100 text-base-content/55 ring-base-200';
   return ghosted
-    ? 'bg-primary/70 text-primary-content ring-base-100'
-    : 'bg-primary text-primary-content ring-base-100';
+    ? 'bg-primary/18 text-primary ring-primary/35'
+    : 'bg-base-100 text-primary ring-primary/45';
 }
 
-function getShotBadgeLabel(currentShot, currentShotName) {
-  if (currentShot?.source === 'gaggimate') {
-    return `#${currentShot.id}`;
+function getShotBadgeLabel(currentShot, currentShotName, currentProfileName) {
+  // Show the curve (profile) name, never the shot serial number.
+  // When the profile badge already shows the same name, say 本杯记录
+  // instead of repeating it in both badges.
+  const curveName = cleanName(
+    currentShot?.profile || currentShot?.profileName || currentShot?.name || currentShotName,
+  );
+  const label = getLoadedNameLabel(curveName || cleanName(currentShotName));
+  if (
+    label &&
+    cleanName(currentProfileName || '') &&
+    label.toLowerCase() === cleanName(currentProfileName).toLowerCase()
+  ) {
+    return '本杯记录';
   }
-  return getLoadedNameLabel(cleanName(currentShotName));
+  return label;
 }
 
 function getMismatchProfileBadgeStyle({ isMismatch, ghosted }) {
@@ -79,7 +90,7 @@ function getStatusBarIconButtonClassSet({ compact, ghosted }) {
       className: `${compact ? 'h-5 w-5' : 'h-6 w-6'} flex-shrink-0 rounded-full text-current ${
         ghosted
           ? 'opacity-90 hover:bg-primary/12 hover:text-current hover:opacity-100'
-          : 'opacity-75 hover:bg-black/10 hover:text-current hover:opacity-100'
+          : 'opacity-75 hover:bg-primary/10 hover:text-current hover:opacity-100'
       }`,
     }),
   };
@@ -94,8 +105,8 @@ function getStatusBarViewModel({
   isSearchingProfile,
 }) {
   const badgeBaseClass = compact
-    ? 'flex items-center justify-between flex-1 px-2 h-full rounded-md border cursor-pointer transition-all min-w-0'
-    : 'flex items-center justify-between flex-1 px-2 sm:px-3 h-full rounded-lg border cursor-pointer transition-all min-w-0';
+    ? 'flex items-center justify-between flex-1 px-2 h-full rounded-full border cursor-pointer transition-all min-w-0'
+    : 'flex items-center justify-between flex-1 px-2 sm:px-3 h-full rounded-full border cursor-pointer transition-all min-w-0';
   const shotBadgeClasses = getShotBadgeClasses({
     ghosted,
     badgeBaseClass,
@@ -257,6 +268,7 @@ function ShotTrailingControl({ currentShot, activeBadgeIconButtonClasses, onUnlo
 function ShotBadge({
   currentShot,
   currentShotName,
+  currentProfileName,
   isShotPending,
   compact,
   shotBadgeClasses,
@@ -278,15 +290,16 @@ function ShotBadge({
         onExport={onExportShot}
         label={t`Export current shot`}
       />
+      <span className='text-base-content/50 shrink-0 pl-1 text-xs font-medium'>萃取</span>
       <button
         type='button'
         onClick={handleShotPanelToggle}
-        className={`mx-1.5 flex min-w-0 flex-1 items-center justify-center self-stretch overflow-hidden text-center ${compact ? 'text-xs font-medium' : 'text-sm font-semibold'}`}
+        className={`mx-1.5 flex min-w-0 flex-1 items-center justify-start self-stretch overflow-hidden text-left ${compact ? 'text-xs font-medium' : 'text-sm font-semibold'}`}
         title={t`Open library`}
       >
-        <span className='inline-flex max-w-full min-w-0 flex-1 items-center justify-center gap-1'>
+        <span className='inline-flex max-w-full min-w-0 flex-1 items-center justify-start gap-1'>
           <span className='min-w-0 truncate'>
-            {getShotBadgeLabel(currentShot, currentShotName)}
+            {getShotBadgeLabel(currentShot, currentShotName, currentProfileName)}
           </span>
           {isShotPending ? (
             <FontAwesomeIcon icon={faCircleNotch} spin className='shrink-0 text-xs opacity-60' />
@@ -334,13 +347,14 @@ function ProfileBadge({
         onExport={onExportProfile}
         label={t`Export current profile`}
       />
+      <span className='text-base-content/50 shrink-0 pl-1 text-xs font-medium'>方案</span>
       <button
         type='button'
         onClick={handleProfilePanelToggle}
-        className={`mx-1.5 flex min-w-0 flex-1 items-center justify-center self-stretch overflow-hidden text-center ${compact ? 'text-xs font-medium' : 'text-sm font-semibold'}`}
+        className={`mx-1.5 flex min-w-0 flex-1 items-center justify-start self-stretch overflow-hidden text-left ${compact ? 'text-xs font-medium' : 'text-sm font-semibold'}`}
         title={getProfileBadgeTitle(isMismatch)}
       >
-        <span className='inline-flex max-w-full min-w-0 flex-1 items-center justify-center gap-1'>
+        <span className='inline-flex max-w-full min-w-0 flex-1 items-center justify-start gap-1'>
           {isMismatch ? (
             <FontAwesomeIcon icon={faTriangleExclamation} className='mr-1 shrink-0' />
           ) : null}
@@ -426,15 +440,13 @@ export function StatusBar({
       ) : null}
       <div className={`relative ${compact ? 'px-1.5 py-0.5 sm:px-2' : 'px-1.5 py-1.5 sm:px-2'}`}>
         <div
-          className={`grid ${compact ? 'h-7 rounded-lg' : 'h-9 min-h-9 rounded-lg'} w-full items-center gap-1 transition-all sm:gap-1.5`}
-          style={{
-            gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-          }}
+          className={`grid w-full grid-cols-1 items-center gap-1 transition-all sm:grid-cols-2 sm:gap-1.5 ${compact ? 'max-sm:[&>*]:h-9 sm:h-7' : 'max-sm:[&>*]:h-10 sm:h-9 sm:min-h-9'}`}
         >
           {/* --- CENTER: SHOT BADGE --- */}
           <ShotBadge
             currentShot={currentShot}
             currentShotName={currentShotName}
+            currentProfileName={currentProfileName}
             isShotPending={isShotPending}
             compact={compact}
             shotBadgeClasses={shotBadgeClasses}

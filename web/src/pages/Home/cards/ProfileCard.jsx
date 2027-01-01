@@ -19,26 +19,28 @@ function ProgressCard({ processInfo, isBrewing, isGrinding, selectedProfile }) {
   const target = fmtPhaseTarget(p, isGrinding);
 
   return (
-    <div className='card bg-primary/10 border-primary/30 flex flex-col gap-1 rounded-xl border p-3'>
-      <div className='text-primary text-[0.65rem] font-semibold tracking-wider uppercase'>
+    <div className='card bg-primary/10 border-primary/30 flex flex-col gap-2 rounded-2xl border p-4'>
+      <div className='text-primary text-xs font-semibold tracking-wider uppercase'>
         {isBrewing ? t`Now Brewing` : t`Grinding`} ·{' '}
         {selectedProfile || t({ message: 'Default', context: 'profile' })}
       </div>
       <div className='flex items-baseline justify-between'>
         <div className='flex flex-col gap-0.5'>
-          <span className='bg-primary/20 text-primary rounded px-1.5 py-0.5 text-[0.6rem] font-semibold tracking-wider uppercase'>
+          <span className='hoyi-pill bg-primary/20 text-primary tracking-wider uppercase'>
             {phase}
           </span>
-          <span className='text-base-content text-2xl font-bold tabular-nums'>
+          <span className='num-display text-base-content text-2xl font-bold tabular-nums'>
             {fmtElapsed(p?.e)}
           </span>
         </div>
         {target && (
           <div className='text-right'>
-            <div className='text-base-content/50 text-[0.6rem] tracking-wider uppercase'>
+            <div className='text-base font-semibold tracking-tight'>
               <Trans context='process'>Target</Trans>
             </div>
-            <div className='text-base-content text-lg font-bold tabular-nums'>{target}</div>
+            <div className='num-display text-base-content text-lg font-bold tabular-nums'>
+              {target}
+            </div>
           </div>
         )}
       </div>
@@ -73,20 +75,22 @@ function FinishedProcessCard({ processInfo, isBrewing, selectedProfile, stats, w
   ].filter(Boolean);
 
   return (
-    <div className='card bg-success/10 border-success/30 flex flex-col gap-1 rounded-xl border p-3'>
-      <div className='text-success flex items-center gap-1.5 text-[0.65rem] font-semibold tracking-wider uppercase'>
+    <div className='card bg-success/10 border-success/30 flex flex-col gap-2 rounded-2xl border p-4'>
+      <div className='text-success flex items-center gap-2 text-xs font-semibold tracking-wider uppercase'>
         <FontAwesomeIcon icon={faCheck} />
-        <Trans>Finished</Trans> · {selectedProfile || t({ message: 'Default', context: 'profile' })}
+        已结束 · {selectedProfile || t({ message: 'Default', context: 'profile' })}
       </div>
-      <span className='text-base-content text-center text-2xl font-bold tabular-nums'>
+      <span className='num-display text-base-content text-center text-2xl font-bold tabular-nums'>
         {fmtElapsed(p?.e)}
       </span>
       {items.length > 0 && (
-        <div className='mt-1 flex gap-3'>
+        <div className='mt-2 flex gap-4'>
           {items.map(item => (
             <div key={item.key} className='flex-1 text-center'>
-              <div className='text-base-content text-sm font-bold tabular-nums'>{item.value}</div>
-              <div className='text-base-content/50 text-[0.6rem] font-semibold tracking-wider uppercase'>
+              <div className='num-display text-base-content text-sm font-bold tabular-nums'>
+                {item.value}
+              </div>
+              <div className='text-base-content/70 text-xs font-semibold tracking-wider uppercase'>
                 {item.label}
               </div>
             </div>
@@ -216,24 +220,25 @@ export function ProfileCard({
 
   const inner = (
     <>
-      <div className='text-base-content/50 text-[0.6rem] tracking-wider uppercase'>
+      <div className='text-base font-semibold tracking-tight'>
         <Trans>Profile</Trans>
       </div>
       <div className='flex items-center justify-between gap-2'>
-        <span className='text-base-content truncate text-sm font-semibold'>
+        <span className='text-base-content truncate text-xl font-semibold tracking-tight'>
           {selectedProfile || t({ message: 'Default', context: 'profile' })}
         </span>
-        <a href='/profiles'>
-          <FontAwesomeIcon
-            icon={faRectangleList}
-            className='text-base-content/40 shrink-0 text-sm'
-          />
+        <a
+          href='/profiles'
+          aria-label='曲线列表'
+          className='hover:bg-base-content/5 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl'
+        >
+          <FontAwesomeIcon icon={faRectangleList} className='text-base-content/70 text-sm' />
         </a>
       </div>
       {!compact &&
         (profileLoading || (!!selectedProfileId && !profileData) ? (
           <SkeletonBlock
-            className='mt-1 w-full rounded-xl'
+            className='mt-2 w-full rounded-2xl'
             style={{ height: `${profileChartHeightSignal.value}px` }}
           />
         ) : profileData ? (
@@ -248,10 +253,14 @@ export function ProfileCard({
   );
 
   if (inCard) {
-    return <div className='flex h-full flex-col gap-1'>{inner}</div>;
+    return <div className='flex h-full flex-col gap-2'>{inner}</div>;
   }
 
-  return <div className='card bg-base-100 flex h-full flex-col gap-1 rounded-xl p-3'>{inner}</div>;
+  return (
+    <div className='card bg-base-100 flex h-full flex-col justify-center gap-2 rounded-3xl p-6'>
+      {inner}
+    </div>
+  );
 }
 
 ProfileCard.propTypes = {

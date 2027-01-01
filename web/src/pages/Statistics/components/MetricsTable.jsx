@@ -212,7 +212,7 @@ function MetricRangeViz({ row, metric }) {
             <Trans>Range</Trans>
           </div>
           <div className='text-right'>
-            <div className='text-base-content/60 text-[10px]'>
+            <div className='text-base-content/70 text-[10px]'>
               <Trans>Std Dev</Trans>
             </div>
             <div className={`text-xs ${STATISTICS_DENSE_VALUE_CLASS}`}>

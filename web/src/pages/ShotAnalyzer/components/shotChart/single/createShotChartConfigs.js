@@ -29,6 +29,10 @@ import {
 } from '../helpers';
 
 const MAIN_CHART_MARKER_TOP_PADDING = 48;
+// Target lines sit at 50% so measured lines (2.5px) stay the protagonist.
+function withAlpha(color, alphaHex = '80') {
+  return /^#[0-9a-fA-F]{6}$/.test(color || '') ? `${color}${alphaHex}` : color;
+}
 const RIGHT_AXIS_UNIT_ROW_GAP = 14;
 
 export function createShotChartConfigs({
@@ -159,7 +163,7 @@ export function createShotChartConfigs({
     {
       label: 'Target P',
       data: model.series.targetPressure,
-      borderColor: colors.pressure,
+      borderColor: withAlpha(colors.pressure),
       backgroundColor: targetPressureFill,
       fill: false,
       borderDash: [4, 4],
@@ -183,7 +187,7 @@ export function createShotChartConfigs({
     {
       label: 'Target F',
       data: model.series.targetFlow,
-      borderColor: colors.flow,
+      borderColor: withAlpha(colors.flow),
       backgroundColor: targetFlowFill,
       fill: false,
       borderDash: [4, 4],
@@ -299,7 +303,7 @@ export function createShotChartConfigs({
     {
       label: 'Target T',
       data: model.series.targetTemp,
-      borderColor: colors.tempTarget,
+      borderColor: withAlpha(colors.tempTarget),
       backgroundColor: colors.tempTarget,
       borderDash: [4, 4],
       yAxisID: 'yTempRight',
@@ -405,12 +409,16 @@ export function createShotChartConfigs({
             max: model.mainAxisMax,
             ticks: {
               display: true,
+              stepSize: 3,
               font: { size: 10 },
               color: neutralAxisTickColor,
               callback: formatUniqueAxisTick,
             },
             grid: {
-              color: 'rgba(200, 200, 200, 0.1)',
+              color: context =>
+                [0, 3, 6, 9].includes(context.tick?.value)
+                  ? 'rgba(200, 200, 200, 0.14)'
+                  : 'transparent',
             },
           },
           yTempOverlay: {
@@ -559,6 +567,7 @@ export function createShotChartConfigs({
             max: model.tempAxisMax,
             ticks: {
               display: true,
+              stepSize: 1,
               font: { size: 10 },
               color: neutralAxisTickColor,
               callback: formatUniqueAxisTick,

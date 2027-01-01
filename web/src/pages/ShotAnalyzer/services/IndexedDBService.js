@@ -26,6 +26,40 @@ function normalizeStoredProfile(profile = {}) {
   return normalized;
 }
 
+// In-memory stand-in when IndexedDB is blocked (sandboxed preview
+// iframes): same surface the service uses, data lives only for
+// this session instead of the analyzer hanging on init.
+function memoryDb() {
+  const keyPaths = { shots: 'name', profiles: 'label', notes: 'id' };
+  const stores = { shots: new Map(), profiles: new Map(), notes: new Map() };
+  return {
+    async put(store, value) {
+      stores[store].set(value[keyPaths[store]], value);
+      return value[keyPaths[store]];
+    },
+    async get(store, key) {
+      return stores[store].get(key);
+    },
+    async getAll(store) {
+      return [...stores[store].values()];
+    },
+    async delete(store, key) {
+      stores[store].delete(key);
+    },
+    async count(store) {
+      return stores[store].size;
+    },
+    transaction(names) {
+      return {
+        objectStore: name => ({
+          clear: async () => stores[name].clear(),
+        }),
+        done: Promise.resolve(),
+      };
+    },
+  };
+}
+
 class IndexedDBService {
   db = null;
   _initPromise = null;
@@ -65,9 +99,11 @@ class IndexedDBService {
         this.db = db;
         return db;
       })
-      .catch(err => {
-        this._initPromise = null;
-        throw err;
+      .catch(() => {
+        // Blocked storage must not hang the analyzer: degrade to
+        // session-only memory (the app banner says data won't save).
+        this.db = memoryDb();
+        return this.db;
       });
 
     return this._initPromise;

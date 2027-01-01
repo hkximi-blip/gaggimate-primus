@@ -140,6 +140,7 @@ export function TrendChart({ trends }) {
   const [selectedMetric, setSelectedMetric] = useState('shotCount');
   const [selectedGranularity, setSelectedGranularity] = useState('day');
   const [containerWidth, setContainerWidth] = useState(0);
+  const [chartError, setChartError] = useState(false);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -179,10 +180,10 @@ export function TrendChart({ trends }) {
     const granularityLabel = i18n._(getGranularityLabel(selectedGranularity));
     const metricLabel =
       metricDef.key === 'shotCount' ? t`Shots / ${granularityLabel}` : i18n._(metricDef.label);
-    const data = aggregateTrendsByGranularity(trends, metricDef.key, selectedGranularity);
     const maxTicksLimit = getAdaptiveMaxTicks(containerWidth);
 
     try {
+      const data = aggregateTrendsByGranularity(trends, metricDef.key, selectedGranularity);
       chartInstance.current = new Chart(canvasRef.current, {
         type: 'line',
         data: {
@@ -255,8 +256,13 @@ export function TrendChart({ trends }) {
           },
         },
       });
-    } catch {
-      // Chart creation can fail transiently during rapid metric/granularity switches.
+      setChartError(false);
+    } catch (error) {
+      // Chart creation can fail transiently during rapid metric/granularity
+      // switches; surface it instead of leaving a silent blank canvas. The
+      // next metric/granularity change reruns this effect and retries.
+      console.warn('Trend chart creation failed:', error);
+      setChartError(true);
     }
 
     return () => {
@@ -294,7 +300,7 @@ export function TrendChart({ trends }) {
                 </option>
               ))}
             </select>
-            <span className='text-base-content/60 pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px]'>
+            <span className='text-base-content/70 pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px]'>
               <FontAwesomeIcon icon={faChevronDown} />
             </span>
           </div>
@@ -316,7 +322,7 @@ export function TrendChart({ trends }) {
                 </option>
               ))}
             </select>
-            <span className='text-base-content/60 pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px]'>
+            <span className='text-base-content/70 pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px]'>
               <FontAwesomeIcon icon={faChevronDown} />
             </span>
           </div>
@@ -324,6 +330,11 @@ export function TrendChart({ trends }) {
       </div>
       <div ref={containerRef} className='relative h-52 w-full'>
         <canvas ref={canvasRef} />
+        {chartError && (
+          <div className='text-base-content/70 absolute inset-0 flex items-center justify-center px-4 text-center text-sm'>
+            <Trans>Chart could not be drawn. Switch metric or bucket size to retry.</Trans>
+          </div>
+        )}
       </div>
     </div>
   );

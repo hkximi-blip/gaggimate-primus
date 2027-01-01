@@ -121,6 +121,10 @@
 
 .shot-chart-scrubber-legend--mobile {
   display: none;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, black 92%, transparent);
 }
 
 .shot-chart-scrubber-legend__toggle {
@@ -158,6 +162,10 @@
 
   .shot-chart-scrubber-legend--mobile {
     display: flex;
+    order: -1;
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0.35rem;
   }
 
   .shot-chart-scrubber-legend--desktop {

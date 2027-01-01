@@ -57,10 +57,14 @@ export function getShotDateTimeLabel(timestamp) {
 
 export function getAnalyzerShotDisplayName(currentShot, currentShotName = '') {
   if (!currentShot) return t`No Shot Loaded`;
-  if (currentShot.source === 'gaggimate') return `#${currentShot.id || currentShotName || '-'}`;
-  return cleanName(
-    currentShotName || currentShot.name || currentShot.storageKey || currentShot.id || '-',
-  );
+  if (currentShot.source === 'gaggimate')
+    return cleanName(
+      currentShot.profile || currentShot.profileName || currentShot.name || currentShotName || '-',
+    );
+  const curveName = cleanName(currentShot.profile || currentShot.profileName || '');
+  if (curveName) return curveName;
+  const rawName = cleanName(currentShotName || currentShot.name || '');
+  return rawName && !/^[A-Za-z0-9_-]{5,12}$/.test(rawName) ? rawName : '萃取记录';
 }
 
 function calculateRatio(doseIn, doseOut) {
@@ -96,6 +100,12 @@ function hydrateLoadedShotNotes({ loaded, currentShot }) {
 
 function updateNotesValue(notes, field, value) {
   const updated = { ...notes, [field]: value };
+  if (field === 'rating') {
+    // Keep the taste grade in sync with the numeric rating so the
+    // history page (which prefers tasteGrade) never shows a stale grade.
+    updated.tasteGrade =
+      value >= 5 ? 'great' : value >= 3 ? 'good' : value === 2 ? 'bad' : value === 1 ? 'awful' : '';
+  }
   if (field === 'doseIn' || field === 'doseOut') {
     const dIn = field === 'doseIn' ? value : notes.doseIn;
     const dOut = field === 'doseOut' ? value : notes.doseOut;

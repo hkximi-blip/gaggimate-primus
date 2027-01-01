@@ -32,14 +32,18 @@ function renderCompactSourceSummary(option) {
   if (!option) return null;
   if (option.value === 'both') {
     return (
-      <span className='inline-flex items-center gap-0.5'>
+      <span className='inline-flex items-center gap-0.5 opacity-80 grayscale'>
         <SourceMarker source='gaggimate' variant='compact' />
         <SourceMarker source='browser' variant='compact' />
       </span>
     );
   }
 
-  return <SourceMarker source={option.value} variant='compact' />;
+  return (
+    <span className='inline-flex opacity-80 grayscale'>
+      <SourceMarker source={option.value} variant='compact' />
+    </span>
+  );
 }
 
 function renderCombinedSourceSummary({ shotOption, profileOption }) {
@@ -70,7 +74,9 @@ function renderSourceOptionContent(option) {
 
   return (
     <span className='inline-flex items-center gap-2'>
-      <SourceMarker source={option.value} variant='compact' />
+      <span className='inline-flex opacity-80 grayscale'>
+        <SourceMarker source={option.value} variant='compact' />
+      </span>
       <span>{i18n._(option.label)}</span>
     </span>
   );
@@ -113,7 +119,7 @@ export function CollapsedToolbarStrip({
           </span>
           <span className='min-w-0 truncate'>{collapsedDateRangeText}</span>
         </div>
-        <span className='text-base-content/55 inline-flex h-4 w-4 shrink-0 items-center justify-center text-[10px]'>
+        <span className='text-base-content/70 inline-flex h-4 w-4 shrink-0 items-center justify-center text-[10px]'>
           <FontAwesomeIcon icon={faPlus} />
         </span>
       </div>
@@ -276,7 +282,7 @@ export function SourceSelectionDropdown({
 
   return (
     <details
-      className={`dropdown max-w-full ${toolbarControlClass} ${busyDropdownClass}`.trim()}
+      className={`dropdown w-full max-w-full sm:w-auto ${toolbarControlClass} ${busyDropdownClass}`.trim()}
       data-close-on-outside
     >
       <summary
@@ -284,13 +290,13 @@ export function SourceSelectionDropdown({
         aria-label={t`Select shot and profile sources`}
         title={t`Select shot and profile sources`}
       >
-        <span className='min-w-0 flex-1 truncate text-left'>
+        <span className='min-w-0 truncate text-left'>
           {renderCombinedSourceSummary({
             shotOption: currentShotSourceOption,
             profileOption: currentProfileSourceOption,
           })}
         </span>
-        <FontAwesomeIcon icon={faChevronDown} className='-ml-0.5 text-[10px] opacity-70' />
+        <FontAwesomeIcon icon={faChevronDown} className='shrink-0 text-[10px] opacity-70' />
       </summary>
 
       <div
@@ -300,7 +306,7 @@ export function SourceSelectionDropdown({
         <div className='grid gap-2'>
           {sourceGroups.map(group => (
             <div key={group.key} className='grid gap-1.5'>
-              <div className='text-base-content/55 px-1 text-xs font-medium'>{group.label}</div>
+              <div className='text-base-content/70 px-1 text-xs font-medium'>{group.label}</div>
               <div className='grid grid-cols-3 gap-1'>
                 {SOURCE_OPTIONS.map(opt => (
                   <button
@@ -345,7 +351,7 @@ export function DateRangeDropdown({
 
   return (
     <details
-      className={`dropdown ${toolbarControlClass} ${busyDropdownClass}`.trim()}
+      className={`dropdown w-full max-w-full sm:w-auto ${toolbarControlClass} ${busyDropdownClass}`.trim()}
       data-close-on-outside
     >
       <summary
@@ -355,7 +361,7 @@ export function DateRangeDropdown({
       >
         <FontAwesomeIcon
           icon={faCalendarDays}
-          className={`shrink-0 ${hasDateFilter ? 'text-base-content/70' : 'text-base-content/45'}`}
+          className={`shrink-0 ${hasDateFilter ? 'text-base-content/70' : 'text-base-content/70'}`}
         />
         {showDateRangeLabelInTrigger && (
           <>
@@ -363,7 +369,7 @@ export function DateRangeDropdown({
             <span className='text-base-content/35 shrink-0'>·</span>
           </>
         )}
-        <span className='min-w-0 flex-1 truncate'>
+        <span className='min-w-0 truncate'>
           {dateRangeDisplay.fromText || t`No dates`}
           {dateRangeDisplay.toText && (
             <>
@@ -374,7 +380,7 @@ export function DateRangeDropdown({
             </>
           )}
         </span>
-        <FontAwesomeIcon icon={faChevronDown} className='-ml-0.5 shrink-0 text-[9px] opacity-50' />
+        <FontAwesomeIcon icon={faChevronDown} className='shrink-0 text-[9px] opacity-50' />
       </summary>
 
       <div
@@ -414,7 +420,7 @@ export function DateRangeDropdown({
         </div>
 
         <div className='mt-3 flex items-center justify-between gap-2'>
-          <div className='text-base-content/55 text-[10px]'>{dateModeText}</div>
+          <div className='text-base-content/70 text-[10px]'>{dateModeText}</div>
           <button
             type='button'
             onClick={() => {
@@ -490,7 +496,7 @@ export function AdvancedSearchControls({
           checked={showAdvancedSearch}
           disabled={isBusy}
           aria-label={t`Toggle advanced search`}
-          className='toggle toggle-primary toggle-xs'
+          className='toggle toggle-xs statistics-advanced-toggle'
           onChange={event => {
             const next = event.currentTarget.checked;
             setShowAdvancedSearch(next);
@@ -528,6 +534,7 @@ export function ExpandedToolbarControls({
   resetButtonClasses,
   resetAriaCount,
   candidateLabel,
+  hasClearableFilters = false,
   onGo,
   canExecute,
   runButtonClasses,
@@ -596,19 +603,17 @@ export function ExpandedToolbarControls({
           toolbarControlClass={toolbarControlClass}
         />
 
-        <div className={`ml-auto flex items-center gap-2 ${toolbarControlClass}`.trim()}>
+        <div className={`ml-auto flex items-center gap-3.5 ${toolbarControlClass}`.trim()}>
           <button
             type='button'
             onClick={onClearFilters}
             className={`${resetButtonClasses} ${toolbarControlClass}`.trim()}
-            disabled={isBusy}
+            disabled={isBusy || !hasClearableFilters}
             aria-label={t`Clear filters and selections (${resetAriaCount})`}
             title={t`Clear filters and selections (${resetAriaCount})`}
           >
-            <FontAwesomeIcon icon={faUndo} className='text-lg leading-none' />
-            <span className='text-[10px] leading-none font-semibold tabular-nums'>
-              {candidateLabel}
-            </span>
+            <FontAwesomeIcon icon={faUndo} className='text-xs leading-none' aria-hidden='true' />
+            <span className='tabular-nums'>重置 · 候选 {candidateLabel}</span>
           </button>
 
           <button
@@ -622,7 +627,8 @@ export function ExpandedToolbarControls({
             aria-label={t`Play statistics`}
             title={t`Play statistics`}
           >
-            <FontAwesomeIcon icon={faPlay} className='text-[1.35rem]' />
+            <FontAwesomeIcon icon={faPlay} className='text-xs' aria-hidden='true' />
+            <span>运行</span>
           </button>
         </div>
       </div>
@@ -830,7 +836,7 @@ export function DslSelectionPreview({
                       {item.fileStem || item.primary}
                     </div>
                     {(item.shotId || item.secondary) && (
-                      <div className='text-base-content/55 truncate text-[10px]'>
+                      <div className='text-base-content/70 truncate text-[10px]'>
                         {item.shotId ? t`ID: ${shotId}` : ''}
                         {item.shotId && item.secondary ? ' • ' : ''}
                         {item.secondary || ''}

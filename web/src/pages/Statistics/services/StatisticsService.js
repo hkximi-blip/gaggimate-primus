@@ -335,21 +335,74 @@ function addExitReasonCounts({ phases, phaseCounts, totalCounts }) {
   }
 }
 
-function aggregatePhaseMetrics({ statsArray, metricKeys, allStatsArrays }) {
+// Phase metric averages are time-weighted within a phase (see metricStats.js),
+// so pooling phase instances must weight each instance by its duration.
+// A plain mean of phase averages would let a 2s phase count as much as a 30s
+// phase, and the Total row would not match pooling all samples.
+// Pooled variance likewise combines within-phase variance (stat.stdDev²,
+// when the analyzer provides it) with between-phase spread:
+//   σ² = Σ w·[σᵢ² + (μᵢ − μ)²] / Σ w
+// Zero-duration instances carry no time weight, so when any weighted
+// instance exists they are excluded from count/min/max as well — every
+// field describes the same contributing set. Only when no instance has a
+// usable duration do all instances fall back to equal weighting.
+function aggregatePhaseMetricStats(phaseEntries, key) {
+  const instances = [];
+  for (const { stats, duration } of phaseEntries) {
+    const stat = stats?.[key];
+    if (!stat || !Number.isFinite(stat.avg)) continue;
+    instances.push({
+      stat,
+      weight: Number.isFinite(duration) && duration > 0 ? duration : 0,
+    });
+  }
+
+  const totalWeight = instances.reduce((sum, i) => sum + i.weight, 0);
+  const contributing = totalWeight > 0 ? instances.filter(i => i.weight > 0) : instances;
+  const avgs = contributing.map(i => i.stat.avg);
+  const mins = contributing.map(i => i.stat.min).filter(Number.isFinite);
+  const maxs = contributing.map(i => i.stat.max).filter(Number.isFinite);
+
+  // No usable durations (e.g. single-sample phases): fall back to a plain mean.
+  const avg =
+    totalWeight > 0
+      ? contributing.reduce((sum, i) => sum + i.stat.avg * i.weight, 0) / totalWeight
+      : averageOf(avgs);
+  let stdDev = stdDevOf(avgs, avg);
+  if (totalWeight > 0) {
+    let weightedSq = 0;
+    for (const { stat, weight } of contributing) {
+      const d = stat.avg - avg;
+      const within = Number.isFinite(stat.stdDev) ? stat.stdDev * stat.stdDev : 0;
+      weightedSq += weight * (within + d * d);
+    }
+    stdDev = Math.sqrt(weightedSq / totalWeight);
+  }
+
+  return {
+    // Number of phase instances contributing to this row.
+    count: contributing.length,
+    avg,
+    min: mins.length ? Math.min(...mins) : 0,
+    max: maxs.length ? Math.max(...maxs) : 0,
+    stdDev,
+  };
+}
+
+function aggregatePhaseMetrics({ phaseEntries, metricKeys, allPhaseEntries }) {
   const metrics = {};
   for (const key of metricKeys) {
-    metrics[key] = aggregateMetricStats(statsArray, key);
-    if (!allStatsArrays[key]) allStatsArrays[key] = [];
-    allStatsArrays[key].push(...statsArray);
+    metrics[key] = aggregatePhaseMetricStats(phaseEntries, key);
   }
+  allPhaseEntries.push(...phaseEntries);
   return metrics;
 }
 
-function buildTotalPhaseMetrics({ metricKeys, allStatsArrays }) {
+function buildTotalPhaseMetrics({ metricKeys, allPhaseEntries }) {
   const totalMetrics = {};
   for (const key of metricKeys) {
-    totalMetrics[key] = allStatsArrays[key]
-      ? aggregateMetricStats(allStatsArrays[key], key)
+    totalMetrics[key] = allPhaseEntries.length
+      ? aggregatePhaseMetricStats(allPhaseEntries, key)
       : { avg: 0, min: 0, max: 0, stdDev: 0 };
   }
   return totalMetrics;
@@ -362,20 +415,22 @@ function computePhaseStats(entries) {
   let totalWater = 0;
   let totalShotCount = 0;
   const totalExitReasons = {};
-  const allStatsArrays = {};
+  const allPhaseEntries = [];
   const metricKeys = ['p', 'f', 'pf', 't', 'w'];
 
   for (const [phaseName, phases] of phaseMap) {
     const durations = phases.map(p => p.duration).filter(Number.isFinite);
     const waters = phases.map(p => p.water).filter(Number.isFinite);
     const exitReasonDistribution = {};
-    const statsArray = phases.map(p => p.stats).filter(Boolean);
+    const phaseEntries = phases
+      .filter(p => p.stats)
+      .map(p => ({ stats: p.stats, duration: p.duration }));
     addExitReasonCounts({
       phases,
       phaseCounts: exitReasonDistribution,
       totalCounts: totalExitReasons,
     });
-    const metrics = aggregatePhaseMetrics({ statsArray, metricKeys, allStatsArrays });
+    const metrics = aggregatePhaseMetrics({ phaseEntries, metricKeys, allPhaseEntries });
     const targetDeltas = computePhaseTargetDeltas(phases);
 
     const avgDur = averageOf(durations);
@@ -397,7 +452,7 @@ function computePhaseStats(entries) {
   }
 
   // Add total row
-  const totalMetrics = buildTotalPhaseMetrics({ metricKeys, allStatsArrays });
+  const totalMetrics = buildTotalPhaseMetrics({ metricKeys, allPhaseEntries });
 
   result.push({
     phaseName: 'Total',

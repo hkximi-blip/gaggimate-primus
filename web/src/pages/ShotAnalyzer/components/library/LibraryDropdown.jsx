@@ -1,3 +1,5 @@
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { libraryService } from '../../services/LibraryService';
@@ -77,12 +79,27 @@ export function LibraryDropdown({
         aria-label={t`Close library`}
       />
       <div style={dropdownStyle}>
-        <div className='library-panel-dropdown-surface app-card-surface animate-fade-in-down origin-top overflow-hidden rounded-b-xl'>
+        <div className='library-panel-dropdown-surface app-card-surface animate-fade-in-down origin-top overflow-hidden rounded-b-xl [@media(max-width:767px)_and_(orientation:portrait)]:flex [@media(max-width:767px)_and_(orientation:portrait)]:max-h-[85dvh] [@media(max-width:767px)_and_(orientation:portrait)]:flex-col [@media(max-width:767px)_and_(orientation:portrait)]:rounded-3xl'>
+          {/* Portrait narrow only (user 2026-12-31: 只改竖屏):
+              header with a big close target; landscape/desktop keep
+              the original panel with no header. */}
+          <div className='hidden shrink-0 items-center justify-between gap-3 px-4 pt-3 [@media(max-width:767px)_and_(orientation:portrait)]:flex'>
+            <span className='text-base font-semibold tracking-tight'>选择萃取 / 方案</span>
+            <button
+              type='button'
+              onClick={onClose}
+              aria-label={t`Close library`}
+              className='hoyi-pill-control bg-base-content/5 hover:bg-base-content/10 min-h-11 min-w-11 shrink-0 px-3 text-base font-semibold'
+            >
+              <FontAwesomeIcon icon={faXmark} className='h-4 w-4' />
+              关闭
+            </button>
+          </div>
           <LibraryMobileSectionTabs
             activeSection={mobileActiveSection}
             onSectionChange={onMobileSectionChange}
           />
-          <div className='max-h-[75vh] overflow-y-auto overscroll-contain lg:max-h-none lg:overflow-hidden'>
+          <div className='max-h-[75vh] overflow-y-auto overscroll-contain lg:max-h-none lg:overflow-hidden [@media(max-width:767px)_and_(orientation:portrait)]:max-h-none [@media(max-width:767px)_and_(orientation:portrait)]:min-h-0 [@media(max-width:767px)_and_(orientation:portrait)]:flex-1'>
             <div className='grid grid-cols-1 gap-x-4 gap-y-4 p-4 lg:grid-cols-2 lg:gap-x-1.5'>
               {children}
             </div>

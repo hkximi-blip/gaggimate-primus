@@ -12,14 +12,14 @@ export function resolveHoverPointColor(context) {
 export function createChartPointElementConfig() {
   return {
     radius: 0,
-    hoverRadius: 0,
+    hoverRadius: 4.5,
     hitRadius: 12,
     borderWidth: 0,
-    hoverBorderWidth: 0,
+    hoverBorderWidth: 2,
     backgroundColor: resolveHoverPointColor,
     hoverBackgroundColor: resolveHoverPointColor,
     borderColor: resolveHoverPointColor,
-    hoverBorderColor: resolveHoverPointColor,
+    hoverBorderColor: '#ffffff',
   };
 }
 

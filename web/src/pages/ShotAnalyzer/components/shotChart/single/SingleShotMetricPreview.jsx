@@ -1,5 +1,4 @@
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
 import { MetricValueGrid } from '../../ShotDetailsPanel';
 import { MobileMetricPager } from '../MobileMetricPager';
 import { SINGLE_METRIC_PAGE_KEYS } from '../constants';
@@ -50,9 +49,7 @@ export function ShotChartStaticMetricPreview({ activePageKey, onPageChange, resu
         renderPage={page => (
           <div className='shot-chart-single-mobile-page-caption'>
             <span className='shot-chart-single-mobile-page-caption__label'>{page.label}</span>
-            <span className='shot-chart-single-mobile-page-caption__hint'>
-              <Trans>Chart &amp; Metrics</Trans>
-            </span>
+            <span className='shot-chart-single-mobile-page-caption__hint'>图表与指标</span>
           </div>
         )}
       />

@@ -1,4 +1,5 @@
 import { i18n } from '@lingui/core';
+import { safeStorage } from './utils/safeStorage.js';
 
 // UI languages, in picker order; labels stay in their own language.
 export const LOCALES = [
@@ -18,9 +19,10 @@ export const AUTO_LOCALE = 'auto';
 
 export function getStoredLocale() {
   try {
-    return localStorage.getItem(STORAGE_KEY) || AUTO_LOCALE;
+    // Default to Chinese; the picker can still switch (incl. auto).
+    return safeStorage.getItem(STORAGE_KEY) || 'zh';
   } catch {
-    return AUTO_LOCALE;
+    return 'zh';
   }
 }
 
@@ -47,7 +49,7 @@ export async function activateLocale(preference = getStoredLocale()) {
 
 export async function setLocale(preference) {
   try {
-    localStorage.setItem(STORAGE_KEY, preference);
+    safeStorage.setItem(STORAGE_KEY, preference);
   } catch {
     // Private mode or blocked storage: the choice lasts until reload.
   }

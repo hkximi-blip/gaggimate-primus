@@ -167,9 +167,9 @@ export function buildAxisRanges(series) {
     tempAxisSamples.map(point => point.y),
     100,
   );
-  const tempRange = Math.max(0.5, tempMaxRaw - tempMinRaw);
-  const tempTopPadding = Math.max(0.15, tempRange * 0.02);
-  const tempBottomPadding = Math.max(0.25, tempRange * 0.07);
+  // Fixed readable window around brew temperature; widen only when data leaves it.
+  const tempAxisMin = tempMinRaw < 92 ? Math.floor(tempMinRaw) : 92;
+  const tempAxisMax = tempMaxRaw > 95 ? Math.ceil(tempMaxRaw) : 95;
 
   return {
     hasWeight,
@@ -177,7 +177,7 @@ export function buildAxisRanges(series) {
     weightAxisMax,
     puckResistanceAxisMax,
     liquidResistanceAxisMax,
-    tempAxisMin: tempMinRaw - tempBottomPadding,
-    tempAxisMax: tempMaxRaw + tempTopPadding,
+    tempAxisMin,
+    tempAxisMax,
   };
 }

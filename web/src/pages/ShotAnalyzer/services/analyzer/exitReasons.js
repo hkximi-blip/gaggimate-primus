@@ -95,6 +95,11 @@ export function getBrewCompletionLabel(isBrewByWeight, finalExitReason) {
   const code = normalizePhaseExitReasonCode(finalExitReason);
   if (code === PHASE_EXIT_REASON.ABORTED) return t`Stopped: Manually`;
   if (code === PHASE_EXIT_REASON.SAFETY) return t`Stopped: Safety timeout`;
+  // Actual final exit wins over the recorded start mode, so a weight stop
+  // never sits next to a contradictory "brewed by time" label.
+  if (code === PHASE_EXIT_REASON.TARGET_VOLUMETRIC || code === PHASE_EXIT_REASON.TARGET_RATIO)
+    return getBrewModeLabel(true);
+  if (code === PHASE_EXIT_REASON.DURATION) return getBrewModeLabel(false);
   return getBrewModeLabel(isBrewByWeight);
 }
 

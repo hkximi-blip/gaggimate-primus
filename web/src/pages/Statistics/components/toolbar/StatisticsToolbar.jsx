@@ -18,7 +18,6 @@ import {
   getDateRangeDisplay,
   getCandidateSummary,
   getToolbarMessages,
-  getNeutralDropdownToneClasses,
   getPrimaryDropdownToneClasses,
 } from './helpers';
 import {
@@ -138,6 +137,14 @@ export function StatisticsToolbar({
     hasDslQuery &&
     showDslSelectionPreview &&
     (profilePreviewItems.length > 0 || shotPreviewItems.length > 0);
+  const hasClearableFilters = Boolean(
+    (selectedProfileNames || []).length ||
+      (selectedShotKeys || []).length ||
+      String(query || '').trim() ||
+      dateFromLocal ||
+      dateToLocal ||
+      dateBasisMode !== 'auto',
+  );
   const shouldCollapseToolbar = Boolean(hasBuiltStatistics);
   const isToolbarExpanded = !shouldCollapseToolbar || isCollapsedStripExpanded;
   const shouldShowSelectionHint = topError || metadataError ? false : isToolbarExpanded;
@@ -152,27 +159,31 @@ export function StatisticsToolbar({
     builtDateRangeEndMs,
   );
   const sourceTriggerClasses = getAnalyzerSurfaceTriggerClasses({
-    className: `flex h-9 min-h-0 w-[15rem] max-w-full list-none items-center justify-between gap-2 rounded-lg bg-transparent px-2 text-xs font-bold [&::-webkit-details-marker]:hidden ${getNeutralDropdownToneClasses()} ${isBusy ? 'pointer-events-none opacity-40' : ''}`,
+    className: `border-base-content/10 bg-base-content/4 hover:bg-base-content/7 flex h-11 min-h-11 w-full list-none items-center gap-1.5 rounded-xl border px-3 text-xs font-bold sm:w-[13rem] [&::-webkit-details-marker]:hidden ${isBusy ? 'pointer-events-none opacity-40' : ''}`,
   });
   const modeTriggerClasses = getAnalyzerSurfaceTriggerClasses({
-    className: `${STATISTICS_TOP_ROW_CONTROL_HEIGHT_CLASS} w-[7rem] list-none justify-between rounded-lg px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden ${getPrimaryDropdownToneClasses()} ${isBusy ? 'pointer-events-none opacity-40' : ''}`,
+    className: `${STATISTICS_TOP_ROW_CONTROL_HEIGHT_CLASS} w-[6rem] list-none justify-between rounded-lg px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden ${getPrimaryDropdownToneClasses()} ${isBusy ? 'pointer-events-none opacity-40' : ''}`,
   });
   const resetButtonClasses = getAnalyzerSurfaceTriggerClasses({
-    className: `inline-flex ${STATISTICS_TOP_ROW_CONTROL_HEIGHT_CLASS} w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-base-content/4 px-0 text-base-content/70 hover:bg-base-content/7 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40`,
+    className: `inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-full bg-base-content/4 px-3.5 text-xs font-semibold whitespace-nowrap text-base-content/70 hover:bg-base-content/7 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40`,
   });
   const runButtonClasses = getAnalyzerSurfaceTriggerClasses({
-    className: `inline-flex ${STATISTICS_TOP_ROW_CONTROL_HEIGHT_CLASS} w-[6rem] items-center justify-center rounded-lg px-0 ${STATISTICS_RUN_BUTTON_TONE_CLASS} disabled:cursor-not-allowed disabled:opacity-40`,
+    className: `inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
+      hasBuiltStatistics
+        ? STATISTICS_RUN_BUTTON_TONE_CLASS
+        : 'border-base-content/20 text-base-content hover:bg-base-content/5 border bg-transparent'
+    }`,
   });
   const compactNeutralButtonClasses = getAnalyzerTextButtonClasses({
     className:
-      'h-9 min-h-0 rounded-lg bg-transparent px-2 text-xs font-semibold text-base-content/65 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40',
+      'h-11 min-h-11 rounded-full bg-transparent px-2 text-xs font-semibold text-base-content/65 hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40',
   });
   const activeCompactNeutralButtonClasses = getAnalyzerTextButtonClasses({
     className:
-      'h-9 min-h-0 rounded-lg bg-transparent px-2 text-xs font-semibold text-base-content hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40',
+      'h-11 min-h-11 rounded-full bg-transparent px-2 text-xs font-semibold text-base-content hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40',
   });
   const dateTriggerClasses = getAnalyzerSurfaceTriggerClasses({
-    className: `flex h-9 min-h-0 w-[11.25rem] list-none items-center gap-1.5 rounded-lg bg-transparent px-2 text-left text-xs sm:w-[12.5rem] md:w-[15rem] [&::-webkit-details-marker]:hidden ${
+    className: `border-base-content/10 bg-base-content/4 hover:bg-base-content/7 flex h-11 min-h-11 w-full list-none items-center gap-1.5 rounded-xl border px-3 text-left text-xs sm:w-[14rem] [&::-webkit-details-marker]:hidden ${
       hasDateFilter ? 'text-base-content' : 'text-base-content/70 hover:text-base-content'
     } ${busyDropdownClass}`,
   });
@@ -239,6 +250,7 @@ export function StatisticsToolbar({
           resetButtonClasses={resetButtonClasses}
           resetAriaCount={resetAriaCount}
           candidateLabel={candidateLabel}
+          hasClearableFilters={hasClearableFilters}
           onGo={onGo}
           canExecute={canExecute}
           runButtonClasses={runButtonClasses}

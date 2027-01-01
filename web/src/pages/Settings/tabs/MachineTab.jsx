@@ -168,7 +168,7 @@ export function MachineTab({ formData, onChange, setField, profiles = [] }) {
         </Section>
       </div>
       <PrimusMachinePanel formData={formData} onChange={onChange} setField={setField} />
-      <Section title={t`Heating & Pump Settings`} className='h-full'>
+      <Section title={t`Heating & Pump Settings`}>
         <div className='space-y-6'>
           <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
             <InputGroupField
@@ -685,7 +685,7 @@ export function MachineTab({ formData, onChange, setField, profiles = [] }) {
 
       {/* Alba Settings */}
       {ledControl.value && (
-        <Section title={t`Alba Settings`} className='h-full'>
+        <Section title={t`Alba Settings`}>
           {machine.value.capabilities.dualBoiler && (
             <div className='mb-4 space-y-2'>
               <label

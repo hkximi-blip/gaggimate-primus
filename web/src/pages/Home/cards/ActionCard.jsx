@@ -64,7 +64,7 @@ export function ActionCard({
 
   return (
     <div
-      className={`grid grid-cols-[1fr_auto_1fr] items-center ${inCard ? '' : 'card bg-base-100 rounded-xl p-3'}`}
+      className={`grid h-full grid-cols-[1fr_auto_1fr] items-center ${inCard ? '' : 'card bg-base-100 rounded-3xl p-6'}`}
     >
       {isGrinding && (
         <div className='col-span-full mb-4 flex flex-col gap-4'>
@@ -116,7 +116,7 @@ export function ActionCard({
         <div className='flex justify-end'>
           {showFlush && (
             <FlushButton
-              className='btn btn-ghost btn-sm text-base-content/60 hover:text-base-content rounded-full text-sm'
+              className='btn btn-ghost text-base-content/75 hover:text-base-content h-11 rounded-full px-4 text-sm'
               isFlushing={isFlushing}
               startFlush={startFlush}
               stopFlush={stopFlush}
@@ -134,7 +134,6 @@ ActionCard.propTypes = {
   isFinished: PropTypes.bool.isRequired,
   isBrewing: PropTypes.bool.isRequired,
   isGrinding: PropTypes.bool.isRequired,
-  isGrindAvailable: PropTypes.bool.isRequired,
   isFlushing: PropTypes.bool.isRequired,
   activate: PropTypes.func.isRequired,
   deactivate: PropTypes.func.isRequired,

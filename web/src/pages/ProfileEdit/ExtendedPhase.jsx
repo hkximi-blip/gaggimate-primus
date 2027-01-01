@@ -114,7 +114,10 @@ export function ExtendedPhase({ phase, index, onChange, pressureAvailable }) {
                 id={`phase-${index}-duration`}
                 className='grow'
                 type='number'
-                min='1'
+                min='0.1'
+                max='120'
+                step='0.1'
+                required
                 value={phase.duration}
                 onChange={e => onFieldChange('duration', e.target.value)}
                 aria-label={t`Duration in seconds`}
@@ -137,6 +140,7 @@ export function ExtendedPhase({ phase, index, onChange, pressureAvailable }) {
                 onChange={e => onFieldChange('temperature', parseFloat(e.target.value))}
                 aria-label={t`Target temperature`}
                 min='0'
+                max='110'
                 step='0.1'
               />
               <span aria-label={t`celsius`}>°C</span>
@@ -201,7 +205,7 @@ export function ExtendedPhase({ phase, index, onChange, pressureAvailable }) {
             >
               <Trans context='pump mode'>Power</Trans>
             </button>
-            {pressureAvailable && (
+            {(pressureAvailable || (phase.pump && typeof phase.pump === 'object')) && (
               <>
                 <button
                   type='button'
@@ -319,6 +323,8 @@ export function ExtendedPhase({ phase, index, onChange, pressureAvailable }) {
                     type='number'
                     step='0.01'
                     min={mode === 'pressure' ? '0.1' : '0'}
+                    max='12'
+                    required
                     value={pressure.toString()}
                     onChange={e =>
                       onFieldChange('pump', { ...phase.pump, pressure: parseFloat(e.target.value) })
@@ -352,6 +358,8 @@ export function ExtendedPhase({ phase, index, onChange, pressureAvailable }) {
                     }
                     aria-label={t`Flow rate in grams per second`}
                     min={mode === 'flow' ? '0.1' : '0'}
+                    max='10'
+                    required
                   />
                   <span aria-label={t`grams per second`}>g/s</span>
                 </label>

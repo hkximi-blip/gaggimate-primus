@@ -21,9 +21,11 @@ import {
 } from '../../utils/dashboardManager.js';
 import { downloadJson } from '../../utils/download.js';
 import { validateTankCalibration } from '../../utils/waterLevel.js';
+import { timezones } from '../../config/zones.js';
 import { getStoredTheme, handleThemeChange } from '../../utils/themeManager.js';
 
 import PageLayout from '../../components/PageLayout.jsx';
+import './Settings.css';
 import PageHeader from '../../components/PageHeader.jsx';
 import { useProfileList } from '../../services/hooks.js';
 import TabBar from '../../components/TabBar.jsx';
@@ -47,12 +49,16 @@ const LazyCalibrationTab = lazy(() =>
 const LazyPluginsTab = lazy(() => import('./tabs/PluginsTab.jsx').then(m => m.PluginsTab));
 const LazyBluetoothTab = lazy(() => import('./tabs/BluetoothTab.jsx').then(m => m.BluetoothTab));
 const LazySystemTab = lazy(() => import('./tabs/SystemTab.jsx').then(m => m.SystemTab));
+const LazyAiTab = lazy(() => import('./tabs/AiTab.jsx').then(m => m.AiTab));
+const LazyConnectionTab = lazy(() => import('./tabs/ConnectionTab.jsx').then(m => m.ConnectionTab));
 
 const loadMachineTab = () => import('./tabs/MachineTab.jsx');
 const loadCalibrationTab = () => import('./tabs/CalibrationTab.jsx');
 const loadPluginsTab = () => import('./tabs/PluginsTab.jsx');
 const loadBluetoothTab = () => import('./tabs/BluetoothTab.jsx');
 const loadSystemTab = () => import('./tabs/SystemTab.jsx');
+const loadAiTab = () => import('./tabs/AiTab.jsx');
+const loadConnectionTab = () => import('./tabs/ConnectionTab.jsx');
 
 // Icons
 import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders';
@@ -61,6 +67,8 @@ import { faCrosshairs } from '@fortawesome/free-solid-svg-icons/faCrosshairs';
 import { faPuzzlePiece } from '@fortawesome/free-solid-svg-icons/faPuzzlePiece';
 import { faBluetoothB } from '@fortawesome/free-brands-svg-icons/faBluetoothB';
 import { faRotate } from '@fortawesome/free-solid-svg-icons/faRotate';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faMobileScreen } from '@fortawesome/free-solid-svg-icons/faMobileScreen';
 import { isApp } from '../../app/platform.js';
 import {
   CHECKBOX_KEYS,
@@ -204,6 +212,26 @@ function buildSubmitFormData(formData, autowakeupSchedules, restart, importedKey
     }
   }
 
+  // Controlled selects display a default for empty/unknown values; make
+  // sure the payload carries that same default, never '' or a stale value.
+  if ('startupMode' in formData) {
+    formDataToSubmit.set(
+      'startupMode',
+      ['standby', 'brew'].includes(formData.startupMode) ? formData.startupMode : 'standby',
+    );
+  }
+  if ('timezone' in formData && !timezones.includes(formData.timezone)) {
+    formDataToSubmit.set('timezone', timezones[0]);
+  }
+  if ('smartGrindMode' in formData) {
+    formDataToSubmit.set(
+      'smartGrindMode',
+      ['0', '1', '2'].includes(String(formData.smartGrindMode))
+        ? String(formData.smartGrindMode)
+        : '0',
+    );
+  }
+
   formDataToSubmit.set('steamPumpPercentage', String(formData.steamPumpPercentage ?? 0));
   formDataToSubmit.set(
     'altRelayFunction',
@@ -232,6 +260,18 @@ function buildSubmitFormData(formData, autowakeupSchedules, restart, importedKey
   return formDataToSubmit;
 }
 
+// Raw fetch/JSON errors are English and cryptic; explain in Chinese.
+function friendlySettingsError(error, action) {
+  const raw = String(error?.message ?? error ?? '');
+  if (/Unexpected token|not valid JSON|JSON/i.test(raw))
+    return `${action}失败：文件不是有效的 JSON，请检查文件内容后重试。`;
+  if (/not found|404/i.test(raw))
+    return `${action}失败：机器上没找到对应内容（not found），确认连接的是咖啡机后重试。`;
+  if (/fetch|network|Failed|HTTP|timeout|abort/i.test(raw))
+    return `${action}失败：未连接咖啡机或网络不通，连接后重试。`;
+  return `${action}失败：${raw || '未知错误'}`;
+}
+
 export function Settings() {
   const { t } = useLingui();
   const { params } = useRoute();
@@ -255,20 +295,27 @@ export function Settings() {
 
   const [fetchedSettings, setFetchedSettings] = useState(() => getCachedSettings());
   const [isLoading, setIsLoading] = useState(!fetchedSettings);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const settingsLoaded = Boolean(fetchedSettings);
+
+  const loadSettings = useCallback(() => {
+    setIsLoading(true);
+    setLoadFailed(false);
+    prefetchSettings()
+      .then(data => {
+        setFetchedSettings(data);
+        setIsLoading(false);
+      })
+      .catch(err => {
+        console.error('Failed to prefetch settings:', err);
+        setLoadFailed(true);
+        setIsLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    if (!fetchedSettings) {
-      prefetchSettings()
-        .then(data => {
-          setFetchedSettings(data);
-          setIsLoading(false);
-        })
-        .catch(err => {
-          console.error('Failed to prefetch settings:', err);
-          setIsLoading(false);
-        });
-    }
-  }, [fetchedSettings]);
+    if (!fetchedSettings) loadSettings();
+  }, [fetchedSettings, loadSettings]);
 
   const formRef = useRef();
   const dropdownRef = useRef(null);
@@ -302,36 +349,43 @@ export function Settings() {
 
   useEffect(() => {
     setCurrentTheme(getStoredTheme());
+    // Stay in sync with the rail/drawer theme shortcut.
+    const onThemeChange = event => setCurrentTheme(event.detail || getStoredTheme());
+    window.addEventListener('gaggimate-theme-change', onThemeChange);
+    return () => window.removeEventListener('gaggimate-theme-change', onThemeChange);
   }, []);
 
   const onChange = key => {
     return e => {
+      // Functional updates only: rapid consecutive edits must not drop
+      // fields through a stale formData closure.
+      if (key === 'standbyDisplayEnabled') {
+        setFormData(prev => {
+          const value = !prev.standbyDisplayEnabled;
+          return {
+            ...prev,
+            [key]: value,
+            ...(value ? null : { standbyBrightness: 0 }),
+          };
+        });
+        return;
+      }
       let value = e.currentTarget.value;
       if (CHECKBOX_KEYS.includes(key)) {
-        value = !formData[key];
+        if (e.currentTarget.type === 'checkbox') {
+          value = e.currentTarget.checked;
+        } else {
+          setFormData(prev => ({ ...prev, [key]: !prev[key] }));
+          return;
+        }
       }
       if (key === 'clock24hFormat') {
         setClock24h(value);
       }
-      if (key === 'standbyDisplayEnabled') {
-        value = !formData.standbyDisplayEnabled;
-        const newFormData = {
-          ...formData,
-          [key]: value,
-        };
-        if (!value) {
-          newFormData.standbyBrightness = 0;
-        }
-        setFormData(newFormData);
-        return;
-      }
       if (key === 'dashboardLayout') {
         setDashboardLayout(value);
       }
-      setFormData({
-        ...formData,
-        [key]: value,
-      });
+      setFormData(prev => ({ ...prev, [key]: value }));
     };
   };
 
@@ -376,6 +430,10 @@ export function Settings() {
   const onSubmit = useCallback(
     async (e, restart = false) => {
       if (e) e.preventDefault();
+      if (!settingsLoaded) {
+        window.alert('未连接咖啡机，设置还没读取到，连接后重新读取再保存。');
+        return;
+      }
       // Save & Restart and imports skip native validation, and the tank fields are only mounted on the Machine tab.
       const tankErrors = validateTankCalibration(
         formData.emptyTankDistance,
@@ -425,7 +483,7 @@ export function Settings() {
         window.dispatchEvent(new Event('primus-settings-save'));
       } catch (error) {
         console.error('Failed to save settings:', error);
-        window.alert(error.message);
+        window.alert(friendlySettingsError(error, '保存设置'));
       } finally {
         setSubmitting(false);
       }
@@ -439,15 +497,20 @@ export function Settings() {
       isLoading,
       smartDoseSaving,
       submitting,
+      settingsLoaded,
     ],
   );
 
   const onExport = useCallback(() => {
+    if (!settingsLoaded) {
+      window.alert('未连接咖啡机，设置还没读取到，连接后重新读取再导出（避免导出占位数值）。');
+      return;
+    }
     const autowakeupSchedulesStr = serializeAutoWakeupSchedules(autowakeupSchedules);
     const exported = { ...formData, autowakeupSchedules: autowakeupSchedulesStr };
     READ_ONLY_KEYS.forEach(key => delete exported[key]);
     downloadJson(exported, 'settings.json');
-  }, [formData, autowakeupSchedules]);
+  }, [formData, autowakeupSchedules, settingsLoaded]);
 
   const onUpload = async evt => {
     const input = evt.target;
@@ -473,7 +536,11 @@ export function Settings() {
       if (fields.dashboardLayout !== undefined) setDashboardLayout(fields.dashboardLayout);
       setImportNotice({ error: false, name: file.name, count, ignored });
     } catch (error) {
-      setImportNotice({ error: true, name: file.name, message: error.message });
+      setImportNotice({
+        error: true,
+        name: file.name,
+        message: friendlySettingsError(error, '导入设置'),
+      });
     } finally {
       // Lets the same file be picked again.
       input.value = '';
@@ -501,6 +568,10 @@ export function Settings() {
     { id: 'plugins', label: t`Plugins`, icon: faPuzzlePiece, preload: loadPluginsTab },
     { id: 'bluetooth', label: 'Bluetooth', icon: faBluetoothB, preload: loadBluetoothTab },
     { id: 'system', label: t`System & Updates`, icon: faRotate, preload: loadSystemTab },
+    { id: 'ai', label: 'AI', icon: faRobot, preload: loadAiTab },
+    ...(!isApp
+      ? [{ id: 'connection', label: '手机连接', icon: faMobileScreen, preload: loadConnectionTab }]
+      : []),
   ];
 
   const importName = importNotice?.name;
@@ -509,7 +580,7 @@ export function Settings() {
   const ignoredEntries = importNotice?.ignored?.join(', ');
 
   return (
-    <PageLayout>
+    <PageLayout className='settings-page'>
       <PageHeader
         title={isApp ? t`Device Settings` : t`Settings`}
         noStack={true}
@@ -521,7 +592,7 @@ export function Settings() {
           >
             <button
               onClick={() => setDropdownOpen(open => !open)}
-              className='btn btn-ghost btn-circle text-base-content/85 hover:bg-base-content/10'
+              className='btn btn-ghost btn-circle text-base-content/85 hover:bg-base-content/10 h-11 min-h-11 w-11'
               aria-label={t`More options`}
               aria-expanded={dropdownOpen}
             >
@@ -536,6 +607,8 @@ export function Settings() {
                     setDropdownOpen(false);
                   }}
                   className='justify-start gap-2 font-medium'
+                  disabled={!settingsLoaded}
+                  title={settingsLoaded ? undefined : '未连接咖啡机，读取设置后才能导出'}
                   aria-label={t`Export settings`}
                 >
                   <FontAwesomeIcon icon={faFileExport} />
@@ -622,6 +695,17 @@ export function Settings() {
         </div>
       )}
 
+      {!isLoading && loadFailed && isFormTab && (
+        <div role='alert' className='alert alert-warning mb-4'>
+          <span className='text-sm'>
+            未连接咖啡机，设置还没读取到；下面数值只是占位，不是机器的真实设置，保存已禁用。
+          </span>
+          <button type='button' className='btn btn-sm min-h-11 shrink-0 whitespace-nowrap' onClick={loadSettings}>
+            重新读取
+          </button>
+        </div>
+      )}
+
       <form
         id='settings-page-form'
         key='settings'
@@ -631,58 +715,61 @@ export function Settings() {
         onSubmit={onSubmit}
         className={isFormTab ? '' : 'hidden'}
       >
-        {tab === 'general' &&
-          (isLoading ? (
-            <GeneralTabSkeleton />
-          ) : (
-            <GeneralTab
-              formData={formData}
-              onChange={onChange}
-              profiles={profiles}
-              currentTheme={currentTheme}
-              setCurrentTheme={setCurrentTheme}
-              handleThemeChange={handleThemeChange}
-              showWifiPassword={showWifiPassword}
-              setShowWifiPassword={setShowWifiPassword}
-              showApPassword={showApPassword}
-              setShowApPassword={setShowApPassword}
-            />
-          ))}
-        {tab === 'machine' &&
-          (isLoading ? (
-            <MachineTabSkeleton />
-          ) : (
-            <LazyMachineTab
-              formData={formData}
-              onChange={onChange}
-              setField={setField}
-              profiles={profiles}
-            />
-          ))}
-        {tab === 'plugins' &&
-          (isLoading ? (
-            <PluginsTabSkeleton />
-          ) : (
-            <LazyPluginsTab
-              onSmartDoseSaved={onSmartDoseSaved}
-              onSmartDoseSaving={setSmartDoseSaving}
-              settingsDisabled={submitting}
-              formData={formData}
-              onChange={onChange}
-              autowakeupSchedules={autowakeupSchedules}
-              addAutoWakeupSchedule={addAutoWakeupSchedule}
-              removeAutoWakeupSchedule={removeAutoWakeupSchedule}
-              updateAutoWakeupTime={updateAutoWakeupTime}
-              updateAutoWakeupDay={updateAutoWakeupDay}
-            />
-          ))}
+        <fieldset disabled={!settingsLoaded} className={!settingsLoaded ? 'opacity-60' : ''}>
+          {tab === 'general' &&
+            (isLoading ? (
+              <GeneralTabSkeleton />
+            ) : (
+              <GeneralTab
+                formData={formData}
+                onChange={onChange}
+                profiles={profiles}
+                currentTheme={currentTheme}
+                setCurrentTheme={setCurrentTheme}
+                handleThemeChange={handleThemeChange}
+                showWifiPassword={showWifiPassword}
+                setShowWifiPassword={setShowWifiPassword}
+                showApPassword={showApPassword}
+                setShowApPassword={setShowApPassword}
+              />
+            ))}
+          {tab === 'machine' &&
+            (isLoading ? (
+              <MachineTabSkeleton />
+            ) : (
+              <LazyMachineTab
+                formData={formData}
+                onChange={onChange}
+                setField={setField}
+                profiles={profiles}
+              />
+            ))}
+          {tab === 'plugins' &&
+            (isLoading ? (
+              <PluginsTabSkeleton />
+            ) : (
+              <LazyPluginsTab
+                onSmartDoseSaved={onSmartDoseSaved}
+                onSmartDoseSaving={setSmartDoseSaving}
+                settingsDisabled={submitting}
+                formData={formData}
+                onChange={onChange}
+                autowakeupSchedules={autowakeupSchedules}
+                addAutoWakeupSchedule={addAutoWakeupSchedule}
+                removeAutoWakeupSchedule={removeAutoWakeupSchedule}
+                updateAutoWakeupTime={updateAutoWakeupTime}
+                updateAutoWakeupDay={updateAutoWakeupDay}
+              />
+            ))}
 
-        {isFormTab && (
-          <StickyFormFooter
-            submitting={submitting || smartDoseSaving}
-            onRestart={e => onSubmit(e, true)}
-          />
-        )}
+          {isFormTab && (
+            <StickyFormFooter
+              submitting={submitting || smartDoseSaving}
+              disabled={!settingsLoaded}
+              onRestart={e => onSubmit(e, true)}
+            />
+          )}
+        </fieldset>
       </form>
 
       {tab === 'calibration' && (
@@ -690,6 +777,8 @@ export function Settings() {
       )}
       {tab === 'bluetooth' && (isLoading ? <BluetoothTabSkeleton /> : <LazyBluetoothTab />)}
       {tab === 'system' && (isLoading ? <SystemTabSkeleton /> : <LazySystemTab />)}
+      {tab === 'ai' && <LazyAiTab />}
+      {tab === 'connection' && !isApp && <LazyConnectionTab />}
     </PageLayout>
   );
 }

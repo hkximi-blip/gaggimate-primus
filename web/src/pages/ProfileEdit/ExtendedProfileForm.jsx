@@ -1,7 +1,7 @@
 import Card from '../../components/Card.jsx';
 import { Spinner } from '../../components/Spinner.jsx';
 import { ExtendedProfileChart } from '../../components/ExtendedProfileChart.jsx';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { ExtendedPhase } from './ExtendedPhase.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
@@ -14,9 +14,13 @@ import { Trans, useLingui } from '@lingui/react/macro';
 
 export function ExtendedProfileForm(props) {
   const { t } = useLingui();
-  const { data, onChange, onSave, saving = true, pressureAvailable = false } = props;
+  const { data, onChange, onSave, saving = true, pressureAvailable = false, focusPhase = null } = props;
   const phases = getProfilePhases(data);
   const [currentPhaseIndex, setCurrentPhaseIndex] = useState(0);
+  // Validation errors jump to the offending phase (it may not be shown).
+  useEffect(() => {
+    if (focusPhase !== null && focusPhase !== undefined) setCurrentPhaseIndex(focusPhase);
+  }, [focusPhase]);
 
   const onFieldChange = (field, value) => {
     onChange({
@@ -39,7 +43,7 @@ export function ExtendedProfileForm(props) {
         ...phases,
         {
           phase: 'brew',
-          name: 'New Phase',
+          name: `新阶段 ${phases.length + 1}`,
           pump: 100,
           valve: 1,
           duration: 0,

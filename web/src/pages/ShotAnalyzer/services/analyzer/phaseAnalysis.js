@@ -1,4 +1,4 @@
-import { getProfilePhaseDisplayName } from './profilePhases.js';
+import { cleanPhaseName, getProfilePhaseDisplayName } from './profilePhases.js';
 /** Analyzes executed phases, including target exits, delay inference, and final-phase fallbacks. */
 
 import { t } from '@lingui/core/macro';
@@ -596,10 +596,10 @@ export function analyzeExecutedPhase({
   const weightSamples = getFinalWeightSamples(samples);
   const weightEndSample = getFinalWeightSample(samples) || getPhaseEndSample(samples);
   const rawName = phaseNameMap[phaseNum];
-  const displayName = getProfilePhaseDisplayName(
-    profileData,
-    profilePhaseIndex,
-    rawName || t`Phase ${phaseNum}`,
+  const phaseIndex = Math.max(0, sortedPhaseKeys.indexOf(phaseNum));
+  const displayName = cleanPhaseName(
+    getProfilePhaseDisplayName(profileData, profilePhaseIndex, rawName),
+    phaseIndex,
   );
   const sysInfo = getPhaseEndSample(samples).systemInfo || {};
   const sysAnomalies = getPhaseSysAnomalies(samples, sysInfo);

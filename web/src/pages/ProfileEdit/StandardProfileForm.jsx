@@ -1,3 +1,4 @@
+import { useEffect } from 'preact/hooks';
 import Card from '../../components/Card.jsx';
 import { Spinner } from '../../components/Spinner.jsx';
 import { isNumber } from 'chart.js/helpers';
@@ -12,7 +13,12 @@ import { Trans, useLingui } from '@lingui/react/macro';
 
 export function StandardProfileForm(props) {
   const { t } = useLingui();
-  const { data, onChange, onSave, saving = true, pressureAvailable = false } = props;
+  const { data, onChange, onSave, saving = true, pressureAvailable = false, focusPhase = null } = props;
+  useEffect(() => {
+    if (focusPhase !== null && focusPhase !== undefined) {
+      document.getElementById(`phase-${focusPhase}-duration`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusPhase]);
   const phases = getProfilePhases(data);
 
   const onFieldChange = (field, value) => {
@@ -36,7 +42,7 @@ export function StandardProfileForm(props) {
         ...phases,
         {
           phase: 'brew',
-          name: 'New Phase',
+          name: `新阶段 ${phases.length + 1}`,
           pump: 100,
           valve: 1,
           duration: 0,
@@ -236,7 +242,10 @@ function Phase({ phase, index, onChange, onRemove, pressureAvailable }) {
                 id={`phase-${index}-duration`}
                 className='grow'
                 type='number'
-                min='1'
+                min='0.1'
+                max='120'
+                step='0.1'
+                required
                 value={phase.duration}
                 onChange={e => onFieldChange('duration', e.target.value)}
                 aria-label={t`Duration in seconds`}
@@ -319,7 +328,7 @@ function Phase({ phase, index, onChange, onRemove, pressureAvailable }) {
             >
               <Trans context='pump mode'>Power</Trans>
             </button>
-            {pressureAvailable && (
+            {(pressureAvailable || (phase.pump && typeof phase.pump === 'object')) && (
               <>
                 <button
                   type='button'
@@ -402,6 +411,8 @@ function Phase({ phase, index, onChange, onRemove, pressureAvailable }) {
                   }
                   aria-label={t`Pressure in bar`}
                   min='0'
+                  max='12'
+                  required
                 />
                 <span aria-label='bar'>bar</span>
               </label>
@@ -424,6 +435,8 @@ function Phase({ phase, index, onChange, onRemove, pressureAvailable }) {
                   }
                   aria-label={t`Flow rate in grams per second`}
                   min='0'
+                  max='10'
+                  required
                 />
                 <span aria-label={t`grams per second`}>g/s</span>
               </label>

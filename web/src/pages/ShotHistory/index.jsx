@@ -22,39 +22,183 @@ Chart.register(Legend);
 import { ApiServiceContext, machine } from '../../services/ApiService.js';
 import { useCallback, useEffect, useRef, useState, useContext, useMemo } from 'preact/hooks';
 import { computed } from '@preact/signals';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { plural } from '@lingui/core/macro';
-import { Spinner } from '../../components/Spinner.jsx';
+import { useLingui } from '@lingui/react/macro';
 import HistoryCard from './HistoryCard.jsx';
 import { parseBinaryShot } from './parseBinaryShot.js';
 import { parseBinaryIndex, indexToShotList } from './parseBinaryIndex.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSearch } from '@fortawesome/free-solid-svg-icons/faSearch';
-import { faSort } from '@fortawesome/free-solid-svg-icons/faSort';
-import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
 import { faTrashCan } from '@fortawesome/free-solid-svg-icons/faTrashCan';
 import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
 import { faFilterCircleXmark } from '@fortawesome/free-solid-svg-icons/faFilterCircleXmark';
-import { Tooltip } from '../../components/Tooltip.jsx';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faMugHot } from '@fortawesome/free-solid-svg-icons/faMugHot';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faSeedling } from '@fortawesome/free-solid-svg-icons/faSeedling';
 import { downloadJson } from '../../utils/download.js';
-import { toExportShot } from './exportShot.js';
+import { toExportShot, round2 } from './exportShot.js';
 import ConfirmDeleteModal from './ConfirmDeleteModal.jsx';
+import { safeStorage } from '../../utils/safeStorage.js';
+import { TASTE_GRADES, gradeFromRating } from './taste.js';
+
+// TODO: i18n entries for the Chinese labels on this page.
+// Three-pane layout unified with beans/profiles: nav rail (app chrome)
+// -> shot list column -> shot detail. Narrow screens collapse to the
+// list, then a full-width detail with a back button.
 
 const connected = computed(() => machine.value.connected);
 
 // Delete-all runs on its own firmware task; give up waiting for its completion event after this long
 const DELETE_ALL_TIMEOUT_MS = 5 * 60 * 1000;
 
+const SORT_OPTIONS = [
+  ['date-desc', '最新优先'],
+  ['date-asc', '最早优先'],
+  ['rating-desc', '最好喝优先'],
+  ['rating-asc', '最难喝优先'],
+  ['profile-asc', '方案 A-Z'],
+  ['profile-desc', '方案 Z-A'],
+  ['duration-desc', '时长最长'],
+  ['duration-asc', '时长最短'],
+  ['volume-desc', '液重最高'],
+  ['volume-asc', '液重最低'],
+  ['id-desc', '编号最大'],
+  ['id-asc', '编号最小'],
+];
+
+function shotDate(shot) {
+  return shot.timestamp >= 10000 ? new Date(shot.timestamp * 1000) : null;
+}
+
+function dayLabel(date) {
+  if (!date) return '无时间记录';
+  const now = new Date();
+  const startOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOf(now) - startOf(date)) / 86400000);
+  if (diffDays === 0) return '今天';
+  if (diffDays === 1) return '昨天';
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+function ShotRow({ shot, selected, onSelect }) {
+  const date = shotDate(shot);
+  const time = date
+    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+    : `#${shot.id}`;
+  const bean = shot.notes?.beanType;
+  return (
+    <button
+      type='button'
+      onClick={() => onSelect(shot.id)}
+      aria-current={selected || undefined}
+      className={`box-border flex w-full max-w-full items-center gap-2.5 rounded-3xl px-2.5 py-1.5 text-left transition-colors sm:gap-3 ${
+        selected ? 'bg-base-100 ring-primary ring-1' : 'hover:bg-base-100/60'
+      }`}
+    >
+      {/* CUP block mirrors the profiles SEQ block: sage tint, small
+          label top-left, big solid number bottom-right. */}
+      <span
+        aria-hidden='true'
+        className='relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl sm:w-14'
+        style={{
+          backgroundColor: 'color-mix(in srgb, #c9d8ba 38%, var(--color-base-100))',
+          color: 'var(--color-base-content)',
+        }}
+      >
+        <span className='absolute top-1.5 left-2 text-[10px] font-semibold tracking-widest opacity-70'>
+          CUP
+        </span>
+        <span className='num-solid absolute right-1.5 -bottom-0.5 text-2xl leading-none opacity-70'>
+          {shot.id}
+        </span>
+      </span>
+      <span className='min-w-0 flex-1'>
+        <span className='block truncate font-semibold tracking-tight'>
+          {shot.profile || '未知方案'}
+        </span>
+        <span className='mt-0.5 flex min-w-0 items-center gap-1.5 text-sm'>
+          <span className='num-solid text-base-content/70 shrink-0'>{time}</span>
+          <span className='text-base-content/70 shrink-0'>·</span>
+          <FontAwesomeIcon icon={faSeedling} className={`text-base-content/70 h-3 w-3 shrink-0`} />
+          {bean ? (
+            <span className='min-w-0 font-semibold break-words'>{bean}</span>
+          ) : (
+            <span className='text-base-content/70 min-w-0 break-words'>未记录豆子</span>
+          )}
+        </span>
+        <span className='mt-1 flex flex-wrap items-center gap-1.5'>
+          {gradeFromRating(shot.rating) ? (
+            <span className={`hoyi-pill font-semibold ${gradeFromRating(shot.rating).className}`}>
+              {gradeFromRating(shot.rating).label}
+            </span>
+          ) : (
+            <span className='hoyi-pill text-base-content/70'>未评好喝程度</span>
+          )}
+          {shot.incomplete && <span className='hoyi-pill text-data-temp'>未完成</span>}
+        </span>
+      </span>
+      <span className='shrink-0 text-right'>
+        <span className='num-solid block text-base'>
+          {shot.volume > 0 ? round2(shot.volume) : '—'}
+          <span className='num-unit'> g</span>
+        </span>
+        <span className='text-base-content/70 num-solid block text-[13px]'>
+          {(shot.duration / 1000).toFixed(1)}
+          <span className='num-unit'> s</span>
+        </span>
+      </span>
+      <span className='hidden shrink-0 sm:block' aria-hidden='true'>
+        <FontAwesomeIcon icon={faChevronRight} className='text-base-content/70 h-3.5 w-3.5' />
+      </span>
+    </button>
+  );
+}
+
+function EmptyState({ filtered, onClear }) {
+  return (
+    <div className='card bg-base-100 flex flex-col items-center gap-4 rounded-3xl px-6 py-12 text-center'>
+      <div className='border-base-content/20 flex h-20 w-20 items-center justify-center rounded-3xl border-2 border-dashed'>
+        <FontAwesomeIcon icon={faMugHot} className='text-base-content/70 h-8 w-8' />
+      </div>
+      <div>
+        <p className='text-lg font-semibold'>{filtered ? '没有匹配的记录' : '还没有萃取记录'}</p>
+        <p className='text-base-content/70 mt-1 text-sm'>
+          {filtered
+            ? '换个关键词，或清除搜索与筛选再看看。'
+            : '连接咖啡机萃取一杯后，曲线和好喝程度会出现在这里。'}
+        </p>
+      </div>
+      <div className='flex flex-wrap justify-center gap-1.5' aria-hidden='true'>
+        <span className='hoyi-pill'>曲线</span>
+        <span className='hoyi-pill'>好喝程度</span>
+        <span className='hoyi-pill'>备注</span>
+      </div>
+      {filtered && (
+        <button
+          type='button'
+          className='hoyi-pill-control bg-base-content/5 hover:bg-base-content/10'
+          onClick={onClear}
+        >
+          清除搜索与筛选
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ShotHistory() {
   const { t } = useLingui();
   const apiService = useContext(ApiServiceContext);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const [retryingHistory, setRetryingHistory] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [sortBy, setSortBy] = useState('date'); // date, rating, profile, duration, volume
-  const [sortOrder, setSortOrder] = useState('desc'); // asc, desc
-  const [filterBy, setFilterBy] = useState('all'); // all, rated, unrated
-  const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState('date');
+  const [sortOrder, setSortOrder] = useState('desc');
+  const [filterBy, setFilterBy] = useState('all');
+  const [selectedId, setSelectedId] = useState(null);
+  const [mobileDetail, setMobileDetail] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
   const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -62,18 +206,37 @@ export function ShotHistory() {
   const [deletingFiltered, setDeletingFiltered] = useState(false);
   const [deleteFilteredProgress, setDeleteFilteredProgress] = useState({ current: 0, total: 0 });
   const [showDeleteFilteredModal, setShowDeleteFilteredModal] = useState(false);
-  const itemsPerPage = 10;
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef(null);
   const loadHistoryAbortRef = useRef(null);
-  // Cancel flag the sequential bulk loops (export, delete filtered) check between shots
   const bulkCancelRef = useRef(false);
-  // Stop a running bulk loop when the page is left
   useEffect(
     () => () => {
       bulkCancelRef.current = true;
     },
     [],
   );
+  // Overflow menu (delete entries live here, user 2026-12-30):
+  // closes on outside tap or Esc.
+  useEffect(() => {
+    if (!showMoreMenu) return undefined;
+    const onPointerDown = event => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) {
+        setShowMoreMenu(false);
+      }
+    };
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setShowMoreMenu(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showMoreMenu]);
   const loadHistory = async () => {
+    setHistoryError('');
     // Abort any in-flight fetch to prevent request pileup on the ESP32.
     loadHistoryAbortRef.current?.abort();
     const controller = new AbortController();
@@ -97,6 +260,19 @@ export function ShotHistory() {
       const indexData = parseBinaryIndex(arrayBuffer);
       const shotList = indexToShotList(indexData);
 
+      // Bean names live in per-shot notes (not the index); cache the
+      // ones already seen so list rows and bean search keep working.
+      let beanCache = {};
+      try {
+        beanCache = JSON.parse(safeStorage.getItem('gaggimate.shotBeans.v1') || '{}');
+      } catch {
+        beanCache = {};
+      }
+      const withCachedBean = shot =>
+        beanCache[shot.id] && !shot.notes?.beanType
+          ? { ...shot, notes: { ...shot.notes, beanType: beanCache[shot.id] } }
+          : shot;
+
       // Preserve loaded state and data from existing shots
       setHistory(prev => {
         const existingMap = new Map(prev.map(shot => [shot.id, shot]));
@@ -112,7 +288,7 @@ export function ShotHistory() {
               incomplete: newShot.incomplete,
             };
           }
-          return newShot;
+          return withCachedBean(newShot);
         });
       });
       setLoading(false);
@@ -120,6 +296,7 @@ export function ShotHistory() {
       if (error.name === 'AbortError') return; // Intentional abort, not an error.
       console.error('Failed to load shot history:', error);
       setHistory([]);
+      setHistoryError('读取记录失败：未连接咖啡机或网络不通。');
       setLoading(false);
     }
   };
@@ -130,34 +307,23 @@ export function ShotHistory() {
     return () => loadHistoryAbortRef.current?.abort();
   }, [connected.value]);
 
-  // Filtered and sorted history with pagination; filteredHistory is the full match list the bulk actions use
-  const { paginatedHistory, filteredHistory, totalPages, totalFilteredItems } = useMemo(() => {
-    let filtered = history;
-
-    // Apply search filter
+  // Filtered and sorted history; the list column scrolls, so no pagination
+  const filteredHistory = useMemo(() => {
+    let filtered = [...history];
     if (searchTerm.trim()) {
       const search = searchTerm.toLowerCase().trim();
       filtered = filtered.filter(
-        shot => shot.profile?.toLowerCase().includes(search) || shot.id.toString().includes(search),
+        shot =>
+          shot.profile?.toLowerCase().includes(search) ||
+          shot.notes?.beanType?.toLowerCase().includes(search) ||
+          shot.id.toString().includes(search),
       );
     }
-
-    // Apply status filter
-    switch (filterBy) {
-      case 'rated':
-        filtered = filtered.filter(shot => shot.rating && shot.rating > 0);
-        break;
-      case 'unrated':
-        filtered = filtered.filter(shot => !shot.rating || shot.rating === 0);
-        break;
-      default: // 'all'
-        break;
-    }
-
-    // Apply sorting
+    if (filterBy === 'unrated') filtered = filtered.filter(shot => !shot.rating);
+    else if (filterBy !== 'all')
+      filtered = filtered.filter(shot => gradeFromRating(shot.rating)?.key === filterBy);
     filtered.sort((a, b) => {
       let comparison = 0;
-
       switch (sortBy) {
         case 'rating':
           comparison = (a.rating || 0) - (b.rating || 0);
@@ -176,35 +342,37 @@ export function ShotHistory() {
           break;
         case 'date':
         default:
-          if (a.timestamp >= 10000 && b.timestamp >= 10000) {
-            comparison = a.timestamp - b.timestamp;
-          } else if (a.timestamp >= 10000) {
-            comparison = 1;
-          } else if (b.timestamp >= 10000) {
-            comparison = -1;
-          } else {
-            comparison = parseInt(a.id, 10) - parseInt(b.id, 10);
-          }
+          if (a.timestamp >= 10000 && b.timestamp >= 10000) comparison = a.timestamp - b.timestamp;
+          else if (a.timestamp >= 10000) comparison = 1;
+          else if (b.timestamp >= 10000) comparison = -1;
+          else comparison = parseInt(a.id, 10) - parseInt(b.id, 10);
       }
-
       return sortOrder === 'desc' ? -comparison : comparison;
     });
+    return filtered;
+  }, [history, searchTerm, filterBy, sortBy, sortOrder]);
 
-    const filteredHistory = filtered;
-    const totalFilteredItems = filtered.length;
-    const totalPages = Math.ceil(totalFilteredItems / itemsPerPage);
-
-    // Apply pagination
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    const endIndex = startIndex + itemsPerPage;
-    const paginatedHistory = filtered.slice(startIndex, endIndex);
-
-    return { paginatedHistory, filteredHistory, totalPages, totalFilteredItems };
-  }, [history, searchTerm, filterBy, sortBy, sortOrder, currentPage]);
-
+  const totalFilteredItems = filteredHistory.length;
   const historyCount = history.length;
-
+  const todayCount = useMemo(
+    () => history.filter(shot => dayLabel(shotDate(shot)) === '今天').length,
+    [history],
+  );
   const busy = deletingAll || deletingFiltered || exporting;
+  const selected =
+    filteredHistory.find(shot => shot.id === selectedId) || filteredHistory[0] || null;
+
+  // Group by day only for date sorts; other sorts stay one flat list
+  const groups = useMemo(() => {
+    if (sortBy !== 'date') return [{ label: '全部记录', shots: filteredHistory }];
+    const out = [];
+    for (const shot of filteredHistory) {
+      const label = dayLabel(shotDate(shot));
+      if (out.length && out[out.length - 1].label === label) out[out.length - 1].shots.push(shot);
+      else out.push({ label, shots: [shot] });
+    }
+    return out;
+  }, [filteredHistory, sortBy]);
 
   const onDelete = useCallback(
     async id => {
@@ -246,7 +414,6 @@ export function ShotHistory() {
         const result = await finished;
         if (result.status !== 'completed') throw new Error('Delete all failed on the device');
         setSearchTerm('');
-        setCurrentPage(1);
       }
     } catch (error) {
       console.error('Failed to delete shot history:', error);
@@ -260,6 +427,24 @@ export function ShotHistory() {
       setDeletingAll(false);
     }
   }, [apiService, t]);
+
+  // Notes load per selected shot; merge them back so the list row and
+  // bean-name search see the bean without reloading every shot.
+  const onNotesLoaded = useCallback((id, notes) => {
+    try {
+      const cache = JSON.parse(safeStorage.getItem('gaggimate.shotBeans.v1') || '{}');
+      if (notes?.beanType) cache[id] = notes.beanType;
+      else delete cache[id];
+      safeStorage.setItem('gaggimate.shotBeans.v1', JSON.stringify(cache));
+    } catch {
+      // Cache is best-effort only.
+    }
+    setHistory(prev => {
+      const target = prev.find(h => h.id === id);
+      if (!target || target.notes?.beanType === notes?.beanType) return prev;
+      return prev.map(h => (h.id === id ? { ...h, notes: { ...h.notes, ...notes } } : h));
+    });
+  }, []);
 
   const onNotesChanged = useCallback(async () => {
     // Reload the index to get updated ratings
@@ -372,7 +557,6 @@ export function ShotHistory() {
     const completed = !cancelled && failedIds.length === 0;
     if (completed) {
       setSearchTerm('');
-      setCurrentPage(1);
     }
     await loadHistory();
     if (cancelled) return;
@@ -382,266 +566,338 @@ export function ShotHistory() {
     }
   }, [filteredHistory, deletingFiltered, deletingAll, exporting, apiService, t]);
 
-  if (loading) {
+  const loadShot = useCallback(
+    async id => {
+      const target = history.find(h => h.id === id);
+      if (!target || target.loaded) return;
+      try {
+        const paddedId = id.padStart(6, '0');
+        const resp = await fetch(`/api/history/${paddedId}.slog`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const buf = await resp.arrayBuffer();
+        const parsed = parseBinaryShot(buf, id);
+        parsed.incomplete = (target?.incomplete ?? false) || parsed.incomplete;
+        if (target?.notes) parsed.notes = target.notes;
+        setHistory(prev =>
+          prev.map(h =>
+            h.id === id
+              ? {
+                  ...h,
+                  ...parsed,
+                  volume: h.volume ?? parsed.volume,
+                  rating: h.rating ?? parsed.rating,
+                  incomplete: h.incomplete ?? parsed.incomplete,
+                  loaded: true,
+                }
+              : h,
+          ),
+        );
+      } catch (e) {
+        console.error('Failed loading shot', e);
+      }
+    },
+    [history],
+  );
+
+  // Keep the detail loaded for the current selection
+  useEffect(() => {
+    if (selected && !selected.loaded) loadShot(selected.id);
+  }, [selected?.id, selected?.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selectShot = id => {
+    setSelectedId(id);
+    setMobileDetail(true);
+  };
+
+  if (loading && !connected.value) {
+    // One honest state offline (no contradictory skeleton), with retry.
     return (
-      <div className='flex w-full flex-row items-center justify-center py-16'>
-        <Spinner size={8} />
+      <div className='card bg-base-100 mx-auto flex max-w-xl flex-col items-center gap-3 rounded-3xl px-6 py-12 text-center'>
+        <p className='text-lg font-semibold tracking-tight'>未连接咖啡机</p>
+        <p className='text-base-content/70 text-sm' role='status'>
+          {historyError || '连接后会自动读取萃取记录，也可以现在重试。'}
+        </p>
+        <button
+          type='button'
+          className='hoyi-pill-control v2-primary-btn min-h-11 shrink-0 px-5 whitespace-nowrap'
+          disabled={retryingHistory}
+          onClick={async () => {
+            setRetryingHistory(true);
+            try {
+              await loadHistory();
+            } finally {
+              setRetryingHistory(false);
+            }
+          }}
+        >
+          {retryingHistory ? '读取中…' : '重新读取记录'}
+        </button>
       </div>
     );
   }
 
+  if (loading) {
+    return (
+      <div
+        className='grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(300px,1fr)_2fr] lg:gap-6'
+        aria-label='正在加载萃取历史'
+      >
+        <div className='flex flex-col gap-3'>
+          <p className='hoyi-pill self-start' role='status'>
+            正在读取萃取记录…
+          </p>
+          <div className='bg-base-content/10 h-8 w-40 rounded-full' />
+          <div className='bg-base-content/10 h-11 rounded-full' />
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className='border-base-content/15 rounded-3xl border border-dashed p-4'>
+              <div className='bg-base-content/10 h-4 w-2/3 rounded-full' />
+              <div className='bg-base-content/10 mt-2 h-3 w-1/3 rounded-full' />
+            </div>
+          ))}
+        </div>
+        <div className='v2-preview-grid border-base-content/15 hidden items-center justify-center rounded-3xl border border-dashed lg:flex'>
+          <span className='hoyi-pill'>正在读取萃取记录…</span>
+        </div>
+      </div>
+    );
+  }
+
+  const filterPills = [
+    ['all', `全部 ${historyCount}`],
+    ...TASTE_GRADES.map(g => [g.key, g.label]),
+    ['unrated', '未评好喝程度'],
+  ];
+
   return (
     <>
-      <div className='mb-6'>
-        <div className='mb-4 flex flex-row items-center gap-2'>
-          <h2 className='flex-grow text-2xl font-bold sm:text-3xl'>
-            <Trans>Shot History</Trans>
-          </h2>
-          <span className='text-base-content/70 text-sm'>
-            {t`${totalFilteredItems} of ${historyCount} shots`}{' '}
-            {totalPages > 1 && t`(Page ${currentPage} of ${totalPages})`}
-          </span>
-          <Tooltip content={t`Export filtered shots`}>
-            <button
-              onClick={onExportFiltered}
-              disabled={totalFilteredItems === 0 || busy}
-              className='text-base-content/50 hover:text-info hover:bg-info/10 cursor-pointer rounded-md p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-              aria-label={t`Export filtered shots`}
-            >
-              <FontAwesomeIcon icon={faFileExport} className='h-4 w-4' />
-            </button>
-          </Tooltip>
-          <Tooltip content={t`Delete filtered shots (${totalFilteredItems})`}>
-            <button
-              onClick={() =>
-                // Nothing filtered out: use the single delete-all request instead of one per shot
-                totalFilteredItems === historyCount
-                  ? setShowDeleteAllModal(true)
-                  : setShowDeleteFilteredModal(true)
-              }
-              disabled={totalFilteredItems === 0 || busy}
-              className='text-base-content/50 hover:text-error hover:bg-error/10 cursor-pointer rounded-md p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-              aria-label={t`Delete filtered shots`}
-            >
-              <FontAwesomeIcon icon={faFilterCircleXmark} className='h-4 w-4' />
-            </button>
-          </Tooltip>
-          <Tooltip content={t`Delete all`}>
-            <button
-              onClick={() => setShowDeleteAllModal(true)}
-              disabled={history.length === 0 || busy}
-              className='text-base-content/50 hover:text-error hover:bg-error/10 cursor-pointer rounded-md p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-              aria-label={t`Delete all shots`}
-            >
-              <FontAwesomeIcon icon={faTrashCan} className='h-4 w-4' />
-            </button>
-          </Tooltip>
-        </div>
+      <div className='grid grid-cols-1 items-start gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(300px,1fr)_2fr] lg:items-stretch lg:gap-6'>
+        <section
+          aria-label='萃取记录'
+          className={`min-w-0 flex-col gap-3 lg:h-full lg:min-h-0 ${
+            mobileDetail && selected ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          <div className='flex flex-wrap items-baseline gap-3 px-1'>
+            <h2 className='text-2xl font-semibold tracking-tight'>萃取历史</h2>
+            <p className='text-base-content/70 text-sm'>
+              共 <span className='num-solid'>{historyCount}</span> 杯 · 今日{' '}
+              <span className='num-solid'>{todayCount}</span> 杯
+              {totalFilteredItems !== historyCount && (
+                <>
+                  {' '}
+                  · 筛选 <span className='num-solid'>{totalFilteredItems}</span> 杯
+                </>
+              )}
+            </p>
+          </div>
 
-        {/* Controls Row */}
-        <div className='flex flex-col gap-3 sm:flex-row sm:items-center'>
-          {/* Search */}
-          <div className='relative max-w-md flex-grow'>
+          <label className='bg-base-100 border-base-content/10 flex min-h-12 items-center gap-2.5 rounded-full border px-5'>
             <FontAwesomeIcon
               icon={faSearch}
-              className='text-base-content/50 absolute top-1/2 left-3 -translate-y-1/2 transform text-sm'
+              className='text-base-content/70 h-3.5 w-3.5 shrink-0'
             />
             <input
               type='text'
-              placeholder={t`Search...`}
+              placeholder='搜索方案、豆子或编号…'
+              aria-label='搜索萃取记录'
               value={searchTerm}
-              onChange={e => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1); // Reset to page 1 when searching
-              }}
-              className='input input-bordered w-full pr-4 pl-10 text-sm'
+              onInput={e => setSearchTerm(e.currentTarget.value)}
+              className='min-w-0 flex-1 bg-transparent text-base outline-none'
             />
-          </div>
+          </label>
 
-          {/* Sort */}
-          <div className='flex items-center gap-2'>
-            <FontAwesomeIcon icon={faSort} className='text-base-content/50' />
+          <div className='fade-x-right flex [scrollbar-width:none] flex-nowrap items-center gap-2 overflow-x-auto px-1 pr-10 pb-1 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'>
+            {filterPills.map(([value, label]) => (
+              <button
+                key={value}
+                type='button'
+                onClick={() => setFilterBy(value)}
+                aria-pressed={filterBy === value}
+                className={`hoyi-pill-control shrink-0 ${
+                  filterBy === value
+                    ? 'bg-base-content text-base-100 font-semibold'
+                    : 'bg-base-content/5 hover:bg-base-content/10'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <span className='border-base-content/10 mx-0.5 border-l' aria-hidden='true' />
             <select
+              aria-label='排序方式'
               value={`${sortBy}-${sortOrder}`}
               onChange={e => {
-                const [newSortBy, newSortOrder] = e.target.value.split('-');
+                const [newSortBy, newSortOrder] = e.currentTarget.value.split('-');
                 setSortBy(newSortBy);
                 setSortOrder(newSortOrder);
-                setCurrentPage(1); // Reset to page 1 when sorting
               }}
-              className='select select-bordered text-sm'
+              className='hoyi-pill-control bg-base-content/5 max-w-32 shrink-0 cursor-pointer appearance-none px-3'
             >
-              <option value='date-desc'>{t`Newest First`}</option>
-              <option value='date-asc'>{t`Oldest First`}</option>
-              <option value='rating-desc'>{t`Highest Rated`}</option>
-              <option value='rating-asc'>{t`Lowest Rated`}</option>
-              <option value='profile-asc'>{t`Profile A-Z`}</option>
-              <option value='profile-desc'>{t`Profile Z-A`}</option>
-              <option value='duration-desc'>{t`Longest Duration`}</option>
-              <option value='duration-asc'>{t`Shortest Duration`}</option>
-              <option value='volume-desc'>{t`Highest Volume`}</option>
-              <option value='volume-asc'>{t`Lowest Volume`}</option>
-              <option value='id-desc'>{t`Highest ID First`}</option>
-              <option value='id-asc'>{t`Lowest ID first`}</option>
+              {SORT_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
-          {/* Filter */}
-          <div className='flex items-center gap-2'>
-            <FontAwesomeIcon icon={faFilter} className='text-base-content/50' />
-            <select
-              value={filterBy}
-              onChange={e => {
-                setFilterBy(e.target.value);
-                setCurrentPage(1); // Reset to page 1 when filtering
-              }}
-              className='select select-bordered text-sm'
-            >
-              <option value='all'>{t`All Shots`}</option>
-              <option value='rated'>{t`Rated Only`}</option>
-              <option value='unrated'>{t`Unrated Only`}</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {exporting && (
-        <div className='border-base-content/10 bg-base-100 mb-4 rounded-lg border p-4 text-center'>
-          <div className='mb-2 text-sm font-semibold opacity-70'>
-            {exportProgress.total > 0
-              ? t`Exporting shot ${exportProgress.current} of ${exportProgress.total}...`
-              : t`Preparing export...`}
-          </div>
-          {exportProgress.total > 0 ? (
-            <progress
-              className='progress progress-primary w-full max-w-xs'
-              value={exportProgress.current}
-              max={exportProgress.total}
-            />
-          ) : (
-            <progress className='progress progress-primary w-full max-w-xs' />
+          {exporting && (
+            <div className='card bg-base-100 rounded-3xl p-4 text-center'>
+              <p className='text-sm font-medium'>
+                {exportProgress.total > 0
+                  ? `正在导出第 ${exportProgress.current} / ${exportProgress.total} 杯…`
+                  : '正在准备导出…'}
+              </p>
+              <progress
+                className='progress progress-primary mt-2 w-full'
+                value={exportProgress.total > 0 ? exportProgress.current : undefined}
+                max={exportProgress.total > 0 ? exportProgress.total : undefined}
+              />
+              <button
+                type='button'
+                className='hoyi-pill-control bg-base-content/5 hover:bg-base-content/10 mt-3'
+                onClick={cancelBulk}
+              >
+                取消导出
+              </button>
+            </div>
           )}
-          <div className='mt-3'>
-            <button className='btn btn-sm btn-outline' onClick={cancelBulk}>
-              <Trans>Cancel</Trans>
-            </button>
-          </div>
-        </div>
-      )}
 
-      <div className='grid grid-cols-1 gap-3 lg:grid-cols-12'>
-        {paginatedHistory.map(item => (
-          <HistoryCard
-            key={item.id}
-            shot={item}
-            onDelete={id => onDelete(id)}
-            onNotesChanged={onNotesChanged}
-            onLoad={async id => {
-              // Fetch binary only if not loaded
-              const target = history.find(h => h.id === id);
-              if (!target || target.loaded) return;
-              try {
-                // Pad ID to 6 digits with zeros to match backend filename format
-                const paddedId = id.padStart(6, '0');
-                const resp = await fetch(`/api/history/${paddedId}.slog`);
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const buf = await resp.arrayBuffer();
-                const parsed = parseBinaryShot(buf, id);
-                parsed.incomplete = (target?.incomplete ?? false) || parsed.incomplete;
-                if (target?.notes) parsed.notes = target.notes;
-                setHistory(prev =>
-                  prev.map(h =>
-                    h.id === id
-                      ? {
-                          ...h,
-                          ...parsed,
-                          // Preserve index metadata over shot file data
-                          volume: h.volume ?? parsed.volume, // Use index volume if available, fallback to shot volume
-                          rating: h.rating ?? parsed.rating, // Use index rating if available
-                          incomplete: h.incomplete ?? parsed.incomplete,
-                          loaded: true,
-                        }
-                      : h,
-                  ),
-                );
-              } catch (e) {
-                console.error('Failed loading shot', e);
-              }
-            }}
-          />
-        ))}
-        {totalFilteredItems === 0 && !loading && (
-          <div className='flex flex-row items-center justify-center py-20 lg:col-span-12'>
-            {history.length === 0 ? (
-              <span>
-                <Trans>No shots available</Trans>
-              </span>
-            ) : (
-              <span>
-                <Trans>No shots match your search and filter criteria</Trans>
-              </span>
+          <div className='flex items-center gap-2 px-1'>
+            <h3 className='text-lg font-semibold tracking-tight'>在机记录</h3>
+          </div>
+
+          {/* The record list is the only scroll owner: capped on
+              narrow screens too, so the bottom half-row fades out
+              (fade-y-bottom) instead of being hard-cut by the
+              viewport edge. */}
+          <div className='thin-scroll fade-y-bottom flex max-h-[55dvh] flex-col gap-1 overflow-y-auto px-1 pb-6 lg:max-h-none lg:min-h-0 lg:flex-1'>
+            {groups.map(group => (
+              <div key={group.label} className='flex flex-col gap-1'>
+                <h4 className='text-base-content/70 flex items-baseline gap-2 px-1 pt-1.5 text-sm font-semibold tracking-tight'>
+                  {group.label}
+                  <span className='num-solid text-xs font-normal'>{group.shots.length} 杯</span>
+                </h4>
+                {group.shots.map(shot => (
+                  <ShotRow
+                    key={shot.id}
+                    shot={shot}
+                    selected={selected?.id === shot.id}
+                    onSelect={selectShot}
+                  />
+                ))}
+              </div>
+            ))}
+            {totalFilteredItems === 0 && (
+              <EmptyState
+                filtered={historyCount > 0}
+                onClear={() => {
+                  setSearchTerm('');
+                  setFilterBy('all');
+                }}
+              />
             )}
           </div>
-        )}
-      </div>
 
-      {/* Pagination Controls */}
-      {totalPages > 1 && (
-        <div className='mt-6 flex items-center justify-center gap-2'>
-          <button
-            className='btn btn-sm btn-outline'
-            disabled={currentPage === 1}
-            onClick={() => setCurrentPage(currentPage - 1)}
-          >
-            <Trans>Previous</Trans>
-          </button>
-
-          <div className='flex items-center gap-1'>
-            {/* Show page numbers */}
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              let pageNum;
-              if (totalPages <= 5) {
-                pageNum = i + 1;
-              } else if (currentPage <= 3) {
-                pageNum = i + 1;
-              } else if (currentPage >= totalPages - 2) {
-                pageNum = totalPages - 4 + i;
-              } else {
-                pageNum = currentPage - 2 + i;
-              }
-
-              return (
-                <button
-                  key={pageNum}
-                  className={`btn btn-sm ${currentPage === pageNum ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => setCurrentPage(pageNum)}
+          {/* Sticky list footer with hairline top border (Gemini
+              review): export/batch stay reachable while the
+              record list scrolls above it. */}
+          <div className='border-base-content/10 bg-base-100/85 sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t px-1 pt-3 pb-1 backdrop-blur'>
+            <button
+              type='button'
+              disabled={totalFilteredItems === 0 || busy}
+              onClick={onExportFiltered}
+              className='hoyi-pill-control bg-base-content/5 hover:bg-base-content/10 min-h-11 disabled:opacity-40'
+            >
+              <FontAwesomeIcon icon={faFileExport} className='h-3.5 w-3.5' />
+              导出筛选
+            </button>
+            <span className='flex-grow' />
+            {/* Delete entries tucked into 批量 (user 2026-12-30):
+                删除筛选 next to a bare red trash can was too easy
+                to confuse; each menu item now names its scope and
+                count, and the confirm modal repeats the count.
+                Named 批量, not 更多, so it never reads as the
+                detail card's 更多 (single-shot scope) beside it. */}
+            <div className='relative' ref={moreMenuRef}>
+              <button
+                type='button'
+                aria-haspopup='menu'
+                aria-expanded={showMoreMenu}
+                aria-label='批量操作'
+                onClick={() => setShowMoreMenu(v => !v)}
+                className='hoyi-pill-control bg-base-content/5 hover:bg-base-content/10 min-h-11'
+              >
+                <FontAwesomeIcon icon={faEllipsis} className='h-3.5 w-3.5' />
+                批量
+              </button>
+              {showMoreMenu && (
+                <div
+                  role='menu'
+                  className='bg-base-100 border-base-content/10 absolute right-0 bottom-full z-20 mb-2 flex w-64 flex-col gap-1 rounded-3xl border p-2 shadow-lg'
                 >
-                  {pageNum}
-                </button>
-              );
-            })}
+                  <button
+                    type='button'
+                    role='menuitem'
+                    disabled={totalFilteredItems === 0 || busy}
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      if (totalFilteredItems === historyCount) setShowDeleteAllModal(true);
+                      else setShowDeleteFilteredModal(true);
+                    }}
+                    className='text-error hover:bg-base-content/5 flex min-h-11 items-center gap-2 rounded-2xl px-3 text-left text-sm disabled:opacity-40'
+                  >
+                    <FontAwesomeIcon icon={faFilterCircleXmark} className='h-3.5 w-3.5 shrink-0' />
+                    删除筛选结果（{totalFilteredItems} 条）
+                  </button>
+                  <button
+                    type='button'
+                    role='menuitem'
+                    disabled={historyCount === 0 || busy}
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      setShowDeleteAllModal(true);
+                    }}
+                    className='text-error hover:bg-base-content/5 flex min-h-11 items-center gap-2 rounded-2xl px-3 text-left text-sm disabled:opacity-40'
+                  >
+                    <FontAwesomeIcon icon={faTrashCan} className='h-3.5 w-3.5 shrink-0' />
+                    删除全部记录（{historyCount} 条）
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+        </section>
 
-          <button
-            className='btn btn-sm btn-outline'
-            disabled={currentPage === totalPages}
-            onClick={() => setCurrentPage(currentPage + 1)}
-          >
-            <Trans>Next</Trans>
-          </button>
-        </div>
-      )}
+        <section
+          aria-label='萃取详情'
+          className={`min-w-0 lg:h-full lg:min-h-0 ${
+            mobileDetail && selected ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          {selected ? (
+            <HistoryCard
+              key={selected.id}
+              shot={selected}
+              onDelete={onDelete}
+              onNotesChanged={onNotesChanged}
+              onNotesLoaded={notes => onNotesLoaded(selected.id, notes)}
+              onBack={() => setMobileDetail(false)}
+            />
+          ) : (
+            <div className='v2-preview-grid border-base-content/15 flex h-full min-h-64 items-center justify-center rounded-3xl border border-dashed'>
+              <span className='hoyi-pill'>选择一杯记录查看曲线</span>
+            </div>
+          )}
+        </section>
+      </div>
 
       {showDeleteAllModal && (
         <ConfirmDeleteModal
-          title={t`Delete all shots?`}
-          description={plural(historyCount, {
-            one: 'This will permanently delete the only shot on the device. This cannot be undone.',
-            other:
-              'This will permanently delete all # shots from the device. This cannot be undone.',
-          })}
-          confirmLabel={t`Delete all`}
-          descriptionClassName='mb-6 text-sm text-gray-600 dark:text-gray-300'
+          title='删除全部记录？'
+          description={`将删除 ${historyCount} 条记录，此操作不可撤销。`}
+          confirmLabel={`删除全部（${historyCount} 条）`}
+          descriptionClassName='text-base-content/70 mb-6 text-sm'
           busy={deletingAll}
           onClose={() => setShowDeleteAllModal(false)}
           onConfirm={onDeleteAll}
@@ -650,16 +906,9 @@ export function ShotHistory() {
 
       {showDeleteFilteredModal && (
         <ConfirmDeleteModal
-          title={t`Delete filtered shots?`}
-          description={plural(totalFilteredItems, {
-            one: 'This will permanently delete the # shot matching your current search and filters. This cannot be undone.',
-            other:
-              'This will permanently delete the # shots matching your current search and filters (across all pages). This cannot be undone.',
-          })}
-          confirmLabel={plural(totalFilteredItems, {
-            one: 'Delete # shot',
-            other: 'Delete # shots',
-          })}
+          title='删除筛选结果？'
+          description={`将删除 ${totalFilteredItems} 条记录（当前搜索与筛选命中的全部记录），此操作不可撤销。`}
+          confirmLabel={`删除 ${totalFilteredItems} 条`}
           busy={deletingFiltered}
           progress={deleteFilteredProgress}
           onClose={() => setShowDeleteFilteredModal(false)}

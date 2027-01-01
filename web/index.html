@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,21 +13,38 @@
     <!-- iOS PWA support (older Safari only reads the apple- prefixed tag) -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="GaggiMate" />
+    <meta name="apple-mobile-web-app-title" content="咖啡发电" />
+    <meta name="theme-color" content="#f7f5f0" />
 
+    <!-- Fonts are self-hosted subsets (src/assets/fonts) so the LAN /
+         offline UI and old Safari keep them without Google Fonts. -->
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="shortcut icon" type="image/svg+xml" href="/gm.svg" />
-    <link rel="apple-touch-icon" href="/gm.png" />
-    <title>Gaggimate Web UI</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <title>咖啡发电</title>
     <script>
       // Apply the saved theme synchronously before any module loads, so we
       // never flash the default-light theme on a fresh page load.
       (function () {
         try {
           var key = 'gaggimate-daisyui-theme';
-          var allowed = ['light', 'dark', 'coffee', 'nord'];
+          var allowed = ['light', 'dark', 'coffee', 'nord', 'hoyi', 'hoyi-light'];
+          var systemFollow = ['system', 'hoyi-system'];
           var saved = localStorage.getItem(key);
-          var theme = allowed.indexOf(saved) >= 0 ? saved : 'light';
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var theme =
+            allowed.indexOf(saved) >= 0
+              ? saved
+              : saved === 'hoyi-system'
+                ? prefersDark
+                  ? 'hoyi'
+                  : 'hoyi-light'
+                : systemFollow.indexOf(saved) >= 0
+                  ? prefersDark
+                    ? 'dark'
+                    : 'light'
+                  : 'hoyi-light';
           document.documentElement.setAttribute('data-theme', theme);
         } catch (e) {}
       })();
@@ -35,6 +52,39 @@
   </head>
   <body class="bg-base-100">
     <div id="app"></div>
+    <!-- Boot fallback: plain ES5 + inline styles, no framework or CSS
+         dependency, so a too-old browser shows words instead of a
+         white screen. Hidden by src/index.jsx once the app renders. -->
+    <div
+      id="boot-fallback"
+      style="font-family: system-ui, sans-serif; color: #1e1e1a; background: #f7f5f0; padding: 48px 24px; text-align: center"
+    >
+      <p style="font-size: 20px; font-weight: 600; margin: 0 0 8px">GaggiMate</p>
+      <p id="boot-fallback-text" style="font-size: 14px; margin: 0">正在加载…</p>
+    </div>
+    <noscript>
+      <p style="font-family: system-ui, sans-serif; text-align: center; padding: 24px">
+        需要启用 JavaScript 才能使用 GaggiMate 网页端。
+      </p>
+    </noscript>
+    <script>
+      (function () {
+        var text = document.getElementById('boot-fallback-text');
+        var supported =
+          window.Promise && window.fetch && window.CSS && CSS.supports &&
+          CSS.supports('color', 'var(--x)');
+        if (!supported && text) {
+          text.textContent = '浏览器版本过低，无法运行 GaggiMate 网页端，请升级浏览器或换一台设备打开。';
+          return;
+        }
+        setTimeout(function () {
+          if (!window.__gmBooted && text) {
+            text.textContent =
+              '加载失败：可能是浏览器版本过低，或与咖啡机的连接中断。请刷新重试，或升级浏览器。';
+          }
+        }, 10000);
+      })();
+    </script>
     <script type="module" src="/src/index.jsx"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 import { computed, signal } from '@preact/signals';
 import { t } from '@lingui/core/macro';
 import { isApp } from './platform.js';
+import { safeStorage } from '../utils/safeStorage.js';
 
 // Saved machines for the native app; the web UI served by a machine always talks to its own origin.
 const STORAGE_KEY = 'gaggimate.machines';
@@ -18,9 +19,15 @@ export const showMachineSetup = /* @__PURE__ */ signal(false);
 
 // Never return the Preferences plugin from an async function: resolving it calls the proxy's nonexistent then().
 export async function loadMachines() {
-  if (!isApp) return;
-  const { Preferences } = await import('@capacitor/preferences');
-  const { value } = await Preferences.get({ key: STORAGE_KEY });
+  // Phone mode (web/single-file): same saved-machine list, kept in
+  // this browser's localStorage; machine firmware stays untouched.
+  let value;
+  if (isApp) {
+    const { Preferences } = await import('@capacitor/preferences');
+    ({ value } = await Preferences.get({ key: STORAGE_KEY }));
+  } else {
+    value = safeStorage.getItem(STORAGE_KEY);
+  }
   try {
     const stored = JSON.parse(value ?? 'null');
     machines.value = Array.isArray(stored?.machines) ? stored.machines : [];
@@ -33,17 +40,19 @@ export async function loadMachines() {
 
 // Persists the new state, then reloads so the UI only ever reflects what's actually stored.
 async function commit(nextMachines, nextActiveId) {
-  const { Preferences } = await import('@capacitor/preferences');
-  await Preferences.set({
-    key: STORAGE_KEY,
-    value: JSON.stringify({ machines: nextMachines, activeId: nextActiveId }),
-  });
+  const value = JSON.stringify({ machines: nextMachines, activeId: nextActiveId });
+  if (isApp) {
+    const { Preferences } = await import('@capacitor/preferences');
+    await Preferences.set({ key: STORAGE_KEY, value });
+  } else {
+    safeStorage.setItem(STORAGE_KEY, value);
+  }
   machines.value = nextMachines;
   activeMachineId.value = nextActiveId;
 }
 
 // Reloading drops every cache and signal that belonged to the previous machine.
-const restartUi = () => window.location.assign('/');
+const restartUi = () => window.location.reload();
 
 // Accepts "gaggimate.local", "192.168.1.20:8080" or a pasted URL and returns "host[:port]".
 export function normalizeHost(input) {
@@ -63,6 +72,22 @@ export async function probeMachine(host) {
   const settings = await probeHttp(host);
   const version = await probeSocket(host);
   return { settings, version };
+}
+
+// Phone-mode probe: browsers block cross-origin HTTP reads when the
+// firmware sends no CORS headers, but WebSocket is not CORS-bound.
+// Accept a live socket as proof; report httpOk so the UI can warn
+// that HTTP-only features (settings read, file download) may fail.
+export async function probeMachinePhone(host) {
+  let settings = null;
+  let httpError = null;
+  try {
+    settings = await probeHttp(host);
+  } catch (err) {
+    httpError = err;
+  }
+  const version = await probeSocket(host);
+  return { settings, version, httpOk: !httpError, httpError };
 }
 
 async function probeHttp(host) {
@@ -190,7 +215,8 @@ export function machineSocketUrl() {
 
 // Routes same-origin "/api/..." requests (fetch and form actions) to the active machine in the app.
 export function installMachineApiRewrite() {
-  if (!isApp) return;
+  // Web build only rewrites when a phone-mode machine address is set;
+  // served by the machine itself (no address saved) stays same-origin.
   const baseFetch = window.fetch;
   const rewrite = url => {
     const host = activeMachine.value?.host;

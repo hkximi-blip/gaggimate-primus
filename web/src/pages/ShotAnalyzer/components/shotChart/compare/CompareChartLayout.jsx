@@ -348,6 +348,7 @@ function CompareMainChartCard({
           onLegendToggle={onLegendToggle}
           visibility={visibility}
           className='shot-chart-scrubber-legend shot-chart-scrubber-legend--desktop'
+          foldable
         />
       ) : null}
       {mobileCompareLegend}

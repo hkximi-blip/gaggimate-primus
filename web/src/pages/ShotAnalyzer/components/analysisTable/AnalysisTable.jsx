@@ -384,7 +384,7 @@ export function AnalysisTable({
         <div className='bg-base-100 border-base-content/10 flex rounded-b-lg border-t py-2 text-xs sm:justify-end'>
           <div className='text-base-content grid w-full grid-cols-3 gap-x-3 gap-y-1 select-none sm:ml-auto sm:flex sm:w-auto sm:items-center sm:gap-4'>
             <span className={`leading-tight whitespace-normal ${tableLegendTextClass}`}>
-              Avg = Average (time weighted)
+              均值按时间加权
             </span>
           </div>
         </div>

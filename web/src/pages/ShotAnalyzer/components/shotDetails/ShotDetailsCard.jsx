@@ -8,6 +8,7 @@ import { faYinYang } from '@fortawesome/free-solid-svg-icons/faYinYang';
 import { faWeightScale } from '@fortawesome/free-solid-svg-icons/faWeightScale';
 import { faDivide } from '@fortawesome/free-solid-svg-icons/faDivide';
 import { CardTitle } from '../../../../components/CardTitle';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
 import { getNotesTasteStyle } from '../../utils/analyzerUtils';
 import { useShotNotesState } from '../useShotNotesState';
 import { ShotMainInfoCard } from './ShotMainInfoCard';
@@ -105,108 +106,124 @@ export function ShotDetailsCard({ entry, isCompare }) {
       </div>
 
       <div className='app-card-surface flex flex-1 flex-col gap-3 rounded-xl p-3 lg:p-2.5 xl:p-3'>
-        <CardTitle>
-          <Trans>Shot Notes</Trans>
-        </CardTitle>
-        <div className='grid grid-cols-2 gap-3'>
-          <DetailField icon={faWeightScale} label={t`Dose In`}>
-            <input
-              type='number'
-              step='0.1'
-              className={inputClass}
-              value={notes.doseIn || ''}
-              onPointerDown={event => initializeEmptyDoseStepper(event, EMPTY_DOSE_DEFAULTS.doseIn)}
-              onKeyDown={event =>
-                initializeEmptyDoseKeyboardStepper(event, EMPTY_DOSE_DEFAULTS.doseIn)
-              }
-              onInput={event => handleFieldChange('doseIn', event.target.value)}
+        <details className='group flex min-h-0 flex-1 flex-col'>
+          <summary className='flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden'>
+            <CardTitle>
+              <Trans>Shot Notes</Trans>
+            </CardTitle>
+            <span className='text-base-content/55 flex items-center gap-1 text-xs'>
+              {notes.beanType || notes.notes ? (
+                <span className='max-w-28 truncate'>{notes.beanType || notes.notes}</span>
+              ) : null}
+              <FontAwesomeIcon
+                icon={faChevronDown}
+                className='text-[0.65rem] transition-transform group-open:rotate-180'
+                aria-hidden='true'
+              />
+            </span>
+          </summary>
+          <div className='mt-3 grid grid-cols-2 gap-3'>
+            <DetailField icon={faWeightScale} label={t`Dose In`}>
+              <input
+                type='number'
+                step='0.1'
+                className={inputClass}
+                value={notes.doseIn || ''}
+                onPointerDown={event =>
+                  initializeEmptyDoseStepper(event, EMPTY_DOSE_DEFAULTS.doseIn)
+                }
+                onKeyDown={event =>
+                  initializeEmptyDoseKeyboardStepper(event, EMPTY_DOSE_DEFAULTS.doseIn)
+                }
+                onInput={event => handleFieldChange('doseIn', event.target.value)}
+                onBlur={flushSave}
+                placeholder='18.0'
+              />
+            </DetailField>
+            <DetailField icon={faWeightScale} label='出液量（手填）'>
+              <input
+                type='number'
+                step='0.1'
+                className={inputClass}
+                value={notes.doseOut || ''}
+                onPointerDown={event =>
+                  initializeEmptyDoseStepper(event, EMPTY_DOSE_DEFAULTS.doseOut)
+                }
+                onKeyDown={event =>
+                  initializeEmptyDoseKeyboardStepper(event, EMPTY_DOSE_DEFAULTS.doseOut)
+                }
+                onInput={event => handleFieldChange('doseOut', event.target.value)}
+                onBlur={flushSave}
+                placeholder='36.0'
+              />
+            </DetailField>
+            <DetailField icon={faDivide} label={t`Ratio`} className='col-span-2'>
+              <input
+                type='text'
+                readOnly
+                aria-label={t`Ratio`}
+                className={`${inputClass} bg-base-200/50 text-base-content/70 cursor-default`}
+                value={notes.ratio ? `1:${notes.ratio}` : '—'}
+              />
+            </DetailField>
+            <DetailField icon={faGears} label={t`Grind`} className='col-span-2'>
+              <input
+                type='text'
+                className={inputClass}
+                value={notes.grindSetting || ''}
+                onInput={event => handleFieldChange('grindSetting', event.target.value)}
+                onBlur={flushSave}
+                placeholder='2.5'
+              />
+            </DetailField>
+            <DetailField icon={faTag} label={t`Beans`} className='col-span-2'>
+              <input
+                type='text'
+                className={inputClass}
+                value={notes.beanType || ''}
+                onInput={event => handleFieldChange('beanType', event.target.value)}
+                onBlur={flushSave}
+                placeholder={t`Single Origin, Blend...`}
+              />
+            </DetailField>
+            <DetailField icon={faYinYang} label={t`Balance / Taste`} className='col-span-2'>
+              <div className='bg-base-200/70 flex w-full min-w-0 rounded-full p-0.5'>
+                {tasteOptions.map(option => (
+                  <button
+                    key={option.value}
+                    type='button'
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full px-2 py-1 text-xs transition-all duration-200 ${
+                      notes.balanceTaste === option.value
+                        ? 'text-base-content bg-[var(--shot-details-taste-selected-bg)] font-medium'
+                        : 'text-base-content/60 hover:text-base-content'
+                    }`}
+                    style={getSelectedTasteButtonStyle(option.value)}
+                    onClick={() => updateAndSave('balanceTaste', option.value)}
+                  >
+                    <span className='truncate'>{i18n._(option.label)}</span>
+                  </button>
+                ))}
+              </div>
+            </DetailField>
+          </div>
+          <DetailField
+            icon={faPenToSquare}
+            label={t`Notes`}
+            className='flex min-h-0 flex-1 flex-col'
+            action={
+              <span className='text-base-content/45 text-xs'>{(notes.notes || '').length}/200</span>
+            }
+          >
+            <textarea
+              className={`${textareaClass} flex-1`}
+              value={notes.notes || ''}
+              maxLength={200}
+              onInput={event => handleFieldChange('notes', event.target.value)}
               onBlur={flushSave}
-              placeholder='18.0'
+              placeholder={t`Tasting notes, brewing observations...`}
             />
           </DetailField>
-          <DetailField icon={faWeightScale} label={t`Dose Out`}>
-            <input
-              type='number'
-              step='0.1'
-              className={inputClass}
-              value={notes.doseOut || ''}
-              onPointerDown={event =>
-                initializeEmptyDoseStepper(event, EMPTY_DOSE_DEFAULTS.doseOut)
-              }
-              onKeyDown={event =>
-                initializeEmptyDoseKeyboardStepper(event, EMPTY_DOSE_DEFAULTS.doseOut)
-              }
-              onInput={event => handleFieldChange('doseOut', event.target.value)}
-              onBlur={flushSave}
-              placeholder='36.0'
-            />
-          </DetailField>
-          <DetailField icon={faDivide} label={t`Ratio`} className='col-span-2'>
-            <input
-              type='text'
-              readOnly
-              aria-label={t`Ratio`}
-              className={`${inputClass} bg-base-200/50 text-base-content/70 cursor-default`}
-              value={notes.ratio ? `1:${notes.ratio}` : '—'}
-            />
-          </DetailField>
-          <DetailField icon={faGears} label={t`Grind`} className='col-span-2'>
-            <input
-              type='text'
-              className={inputClass}
-              value={notes.grindSetting || ''}
-              onInput={event => handleFieldChange('grindSetting', event.target.value)}
-              onBlur={flushSave}
-              placeholder='2.5'
-            />
-          </DetailField>
-          <DetailField icon={faTag} label={t`Beans`} className='col-span-2'>
-            <input
-              type='text'
-              className={inputClass}
-              value={notes.beanType || ''}
-              onInput={event => handleFieldChange('beanType', event.target.value)}
-              onBlur={flushSave}
-              placeholder={t`Single Origin, Blend...`}
-            />
-          </DetailField>
-          <DetailField icon={faYinYang} label={t`Balance / Taste`} className='col-span-2'>
-            <div className='bg-base-200/70 flex w-full min-w-0 rounded-full p-0.5'>
-              {tasteOptions.map(option => (
-                <button
-                  key={option.value}
-                  type='button'
-                  className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-full px-2 py-1 text-xs transition-all duration-200 ${
-                    notes.balanceTaste === option.value
-                      ? 'text-base-content bg-[var(--shot-details-taste-selected-bg)] font-medium'
-                      : 'text-base-content/60 hover:text-base-content'
-                  }`}
-                  style={getSelectedTasteButtonStyle(option.value)}
-                  onClick={() => updateAndSave('balanceTaste', option.value)}
-                >
-                  <span className='truncate'>{i18n._(option.label)}</span>
-                </button>
-              ))}
-            </div>
-          </DetailField>
-        </div>
-        <DetailField
-          icon={faPenToSquare}
-          label={t`Notes`}
-          className='flex min-h-0 flex-1 flex-col'
-          action={
-            <span className='text-base-content/45 text-xs'>{(notes.notes || '').length}/200</span>
-          }
-        >
-          <textarea
-            className={`${textareaClass} flex-1`}
-            value={notes.notes || ''}
-            maxLength={200}
-            onInput={event => handleFieldChange('notes', event.target.value)}
-            onBlur={flushSave}
-            placeholder={t`Tasting notes, brewing observations...`}
-          />
-        </DetailField>
+        </details>
       </div>
     </section>
   );

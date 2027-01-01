@@ -9,7 +9,9 @@ import { plural, t } from '@lingui/core/macro';
 import { formatTimestamp } from '../../../ShotAnalyzer/utils/analyzerUtils';
 
 export function getPrimaryDropdownToneClasses() {
-  return 'bg-primary text-primary-content hover:bg-primary/92';
+  // v2: mode selector is chrome, not the main action — neutral surface,
+  // sage signature stays on the run button / active menu item only.
+  return 'bg-base-content/4 text-base-content hover:bg-base-content/7';
 }
 
 export function getNeutralDropdownToneClasses() {

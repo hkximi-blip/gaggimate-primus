@@ -1,6 +1,7 @@
 import { getShotDisplayName, getShotIdentityKey } from '../utils/analyzerUtils';
 import { buildStatisticsProfileHref } from '../../Statistics/utils/statisticsRoute';
 import { buildShotDetailsEntries, getCompareDetailsKey } from './ActiveAnalysisView';
+import { safeSessionStorage } from '../../../utils/safeStorage.js';
 
 /** Builds the derived chart, compare, details, and statistics navigation state. */
 export function buildShotAnalyzerViewModel({
@@ -128,5 +129,5 @@ export function persistStatisticsInitialContext({
   if (preferredDetailSection) {
     statsInitialContext.preferredDetailSection = preferredDetailSection;
   }
-  sessionStorage.setItem('statsInitialContext', JSON.stringify(statsInitialContext));
+  safeSessionStorage.setItem('statsInitialContext', JSON.stringify(statsInitialContext));
 }

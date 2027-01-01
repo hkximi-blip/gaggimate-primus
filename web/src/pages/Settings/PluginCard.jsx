@@ -119,7 +119,7 @@ export function PluginCard({
       />
       <div className='bg-base-200 rounded-lg p-4'>
         <div className='flex items-center justify-between'>
-          <span className='text-xl font-medium'>
+          <span className='text-base font-semibold'>
             <Trans>Automatic Wakeup Schedule</Trans>
           </span>
           <input
@@ -238,7 +238,7 @@ export function PluginCard({
 
       <div className='bg-base-200 rounded-lg p-4'>
         <div className='flex items-center justify-between'>
-          <span className='text-xl font-medium'>HomeKit</span>
+          <span className='text-base font-semibold'>HomeKit</span>
           <input
             id='homekit'
             name='homekit'
@@ -265,7 +265,7 @@ export function PluginCard({
 
       <div className='bg-base-200 rounded-lg p-4'>
         <div className='flex items-center justify-between'>
-          <span className='text-xl font-medium'>
+          <span className='text-base font-semibold'>
             <Trans>Boiler Refill Plugin</Trans>
           </span>
           <input
@@ -315,7 +315,7 @@ export function PluginCard({
 
       <div className='bg-base-200 rounded-lg p-4'>
         <div className='flex items-center justify-between'>
-          <span className='text-xl font-medium'>
+          <span className='text-base font-semibold'>
             <Trans>Smart Grind Plugin</Trans>
           </span>
           <input
@@ -359,15 +359,20 @@ export function PluginCard({
                 id='smartGrindMode'
                 name='smartGrindMode'
                 className='select select-bordered w-full'
+                value={
+                  ['0', '1', '2'].includes(String(formData.smartGrindMode))
+                    ? String(formData.smartGrindMode)
+                    : '0'
+                }
                 onChange={onChange('smartGrindMode')}
               >
-                <option value='0' selected={formData.smartGrindMode?.toString() === '0'}>
+                <option value='0'>
                   {t`Turn off at target`}
                 </option>
-                <option value='1' selected={formData.smartGrindMode?.toString() === '1'}>
+                <option value='1'>
                   {t`Toggle off and on at target`}
                 </option>
-                <option value='2' selected={formData.smartGrindMode?.toString() === '2'}>
+                <option value='2'>
                   {t`Turn on at start, off at target`}
                 </option>
               </select>
@@ -378,7 +383,7 @@ export function PluginCard({
 
       <div className='bg-base-200 rounded-lg p-4'>
         <div className='flex items-center justify-between'>
-          <span className='text-xl font-medium'>Mahlkönig E64 WS Grind-by-Sync</span>
+          <span className='text-base font-semibold'>Mahlkönig E64 WS Grind-by-Sync</span>
           <input
             id='mahlkonigActive'
             name='mahlkonigActive'
@@ -431,7 +436,7 @@ export function PluginCard({
               </div>
             </div>
             <MahlkonigRecipeProfiles formData={formData} onChange={onChange} />
-            <div className='text-xs opacity-50'>
+            <div className='text-base-content/70 text-xs'>
               <Trans>
                 GaggiMate is not affiliated with, endorsed by or supported by Mahlkönig or its
                 parent company, the Hemro Group. Mahlkönig, E64 WS, Grind-by-Sync and Xenia are
@@ -444,7 +449,7 @@ export function PluginCard({
 
       <div className='bg-base-200 rounded-lg p-4'>
         <div className='flex items-center justify-between'>
-          <span className='text-xl font-medium'>
+          <span className='text-base font-semibold'>
             <Trans>Home Assistant over MQTT (Deprecated)</Trans>
           </span>
           <input

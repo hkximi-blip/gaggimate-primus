@@ -116,9 +116,11 @@
 }
 
 .shot-chart-single-mobile-page-caption {
-  display: grid;
-  justify-items: center;
-  gap: 0.04rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 36px;
   min-width: 0;
   text-align: center;
 }
@@ -130,7 +132,7 @@
 }
 
 .shot-chart-mobile-metric-pager--caption .shot-chart-mobile-metric-pager__viewport {
-  min-height: 2.25rem;
+  min-height: 36px;
 }
 
 .shot-chart-mobile-metric-pager--caption .shot-chart-mobile-metric-pager__page {

@@ -81,7 +81,7 @@ function PhaseSection({ phase, hideExitReasons = false }) {
       >
         <span className={phase.isTotal ? STATISTICS_CARD_HEADING_CLASS : 'text-sm font-medium'}>
           {phaseLabel}
-          <span className='ml-2 text-xs opacity-50'>
+          <span className='ml-2 text-xs opacity-70'>
             <Plural value={phase.shotCount} one='(# entry)' other='(# entries)' />
           </span>
         </span>
@@ -94,7 +94,7 @@ function PhaseSection({ phase, hideExitReasons = false }) {
         <div className='space-y-3 px-3 pb-3'>
           <div className='flex flex-wrap items-center gap-4'>
             <div className='flex items-center gap-1.5'>
-              <span className='text-xs opacity-50'>
+              <span className='text-xs opacity-70'>
                 <Trans>Avg Duration:</Trans>
               </span>
               <span className={`text-xs ${STATISTICS_DENSE_VALUE_CLASS}`}>
@@ -112,7 +112,7 @@ function PhaseSection({ phase, hideExitReasons = false }) {
               )}
             </div>
             <div className='flex items-center gap-1.5'>
-              <span className='text-xs opacity-50'>
+              <span className='text-xs opacity-70'>
                 <Trans>Avg Pumped Water:</Trans>
               </span>
               <span className={`text-xs ${STATISTICS_DENSE_VALUE_CLASS}`}>
@@ -134,7 +134,7 @@ function PhaseSection({ phase, hideExitReasons = false }) {
           <div className='overflow-x-auto'>
             <table className='table-xs table w-full'>
               <thead>
-                <tr className='text-xs opacity-60'>
+                <tr className='text-xs opacity-70'>
                   <th>
                     <Trans>Metric</Trans>
                   </th>
@@ -169,7 +169,7 @@ function PhaseSection({ phase, hideExitReasons = false }) {
                   return (
                     <tr key={row.key}>
                       <td className='font-semibold'>
-                        {row.label} <span className='opacity-50'>({row.unit})</span>
+                        {row.label} <span className='opacity-70'>({row.unit})</span>
                       </td>
                       <td className={STATISTICS_TABLE_NUMBER_CLASS}>{fmt(m.avg)}</td>
                       <td className={STATISTICS_TABLE_NUMBER_CLASS}>{fmt(m.min)}</td>

@@ -15,6 +15,14 @@ export function useLibraryPanelLayoutState({ sentinelRef, barSlotRef, barRef }) 
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     Boolean(globalThis.window?.matchMedia('(max-width: 1023px)').matches),
   );
+  // Portrait narrow phones only: the bottom-sheet library panel
+  // applies here; landscape and desktop keep the anchored dropdown
+  // exactly as before (user 2026-12-31).
+  const [isPortraitNarrow, setIsPortraitNarrow] = useState(() =>
+    Boolean(
+      globalThis.window?.matchMedia('(max-width: 767px) and (orientation: portrait)').matches,
+    ),
+  );
   const [barRect, setBarRect] = useState({ width: 0, left: 0, height: 64 });
 
   useEffect(() => {
@@ -32,11 +40,20 @@ export function useLibraryPanelLayoutState({ sentinelRef, barSlotRef, barRef }) 
 
     const mediaQuery = globalThis.window.matchMedia('(max-width: 1023px)');
     const handleChange = event => setIsMobileViewport(event.matches);
+    const portraitQuery = globalThis.window.matchMedia(
+      '(max-width: 767px) and (orientation: portrait)',
+    );
+    const handlePortraitChange = event => setIsPortraitNarrow(event.matches);
 
     setIsMobileViewport(mediaQuery.matches);
+    setIsPortraitNarrow(portraitQuery.matches);
 
     mediaQuery.addEventListener?.('change', handleChange);
-    return () => mediaQuery.removeEventListener?.('change', handleChange);
+    portraitQuery.addEventListener?.('change', handlePortraitChange);
+    return () => {
+      mediaQuery.removeEventListener?.('change', handleChange);
+      portraitQuery.removeEventListener?.('change', handlePortraitChange);
+    };
   }, []);
 
   const updateRect = useCallback(() => {
@@ -76,6 +93,7 @@ export function useLibraryPanelLayoutState({ sentinelRef, barSlotRef, barRef }) 
   return {
     isStuck,
     isMobileViewport,
+    isPortraitNarrow,
     barRect,
   };
 }
@@ -121,7 +139,13 @@ export function useLibraryPanelHotkeys({
   ]);
 }
 
-export function getLibraryPanelLayoutStyles({ collapsed, isMobileViewport, isStuck, barRect }) {
+export function getLibraryPanelLayoutStyles({
+  collapsed,
+  isMobileViewport,
+  isPortraitNarrow,
+  isStuck,
+  barRect,
+}) {
   const shouldBeFixed = !collapsed || (!isMobileViewport && isStuck);
   const barSlotHeight = barRect.height + (collapsed ? STATUS_BAR_CARD_GAP : 0);
   const barSlotStyle = { height: `${barSlotHeight}px` };
@@ -146,13 +170,26 @@ export function getLibraryPanelLayoutStyles({ collapsed, isMobileViewport, isStu
     barSlotHeight,
     barSlotStyle,
     dropdownTop,
-    dropdownStyle: {
-      position: 'fixed',
-      top: `${dropdownTop}px`,
-      left: `${barRect.left}px`,
-      width: `${barRect.width}px`,
-      zIndex: 49,
-    },
+    // Portrait narrow only: bottom sheet with margins so the mask
+    // stays visible and tappable, capped at 85dvh. Landscape and
+    // desktop keep the anchored dropdown unchanged (user
+    // 2026-12-31: 只改竖屏).
+    dropdownStyle: isPortraitNarrow
+      ? {
+          position: 'fixed',
+          left: '12px',
+          right: '12px',
+          bottom: '12px',
+          maxHeight: '85dvh',
+          zIndex: 49,
+        }
+      : {
+          position: 'fixed',
+          top: `${dropdownTop}px`,
+          left: `${barRect.left}px`,
+          width: `${barRect.width}px`,
+          zIndex: 49,
+        },
     desktopSectionHeight: isMobileViewport
       ? undefined
       : `max(18rem, calc(100dvh - ${dropdownTop}px - 2rem))`,

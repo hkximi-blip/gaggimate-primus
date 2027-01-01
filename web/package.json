@@ -1,4 +1,6 @@
 {
+  "name": "gaggimate-web-hoyi",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "appMinNativeVersion": "1.0.0",

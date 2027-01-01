@@ -4,6 +4,7 @@ import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { safeStorage } from '../utils/safeStorage.js';
 
 export default function VisualizerUploadModal({
   isOpen,
@@ -30,13 +31,13 @@ export default function VisualizerUploadModal({
 
       // Save credentials to localStorage if requested
       if (rememberCredentials) {
-        localStorage.setItem('visualizer_username', username.trim());
-        localStorage.setItem('visualizer_password', password);
-        localStorage.setItem('visualizer_remember', 'true');
+        safeStorage.setItem('visualizer_username', username.trim());
+        safeStorage.setItem('visualizer_password', password);
+        safeStorage.setItem('visualizer_remember', 'true');
       } else {
-        localStorage.removeItem('visualizer_username');
-        localStorage.removeItem('visualizer_password');
-        localStorage.removeItem('visualizer_remember');
+        safeStorage.removeItem('visualizer_username');
+        safeStorage.removeItem('visualizer_password');
+        safeStorage.removeItem('visualizer_remember');
       }
 
       // Clear form and close modal on success
@@ -60,9 +61,9 @@ export default function VisualizerUploadModal({
   // Load saved credentials when modal opens
   useEffect(() => {
     if (isOpen) {
-      const savedUsername = localStorage.getItem('visualizer_username');
-      const savedPassword = localStorage.getItem('visualizer_password');
-      const savedRemember = localStorage.getItem('visualizer_remember') === 'true';
+      const savedUsername = safeStorage.getItem('visualizer_username');
+      const savedPassword = safeStorage.getItem('visualizer_password');
+      const savedRemember = safeStorage.getItem('visualizer_remember') === 'true';
 
       if (savedRemember && savedUsername) {
         setUsername(savedUsername);

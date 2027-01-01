@@ -17,7 +17,7 @@ import {
   isWeightType,
 } from '../../services/analyzer/exitReasons.js';
 
-export function ComparePhaseLabel({ phase, results, section = 'all' }) {
+export function ComparePhaseLabel({ phase, phaseIndex = 0, results, section = 'all' }) {
   if (!phase) {
     return <div className='text-base-content/45 leading-tight font-medium'>-</div>;
   }
@@ -37,7 +37,9 @@ export function ComparePhaseLabel({ phase, results, section = 'all' }) {
     <>
       {section !== 'reason' && (
         <div className='text-base-content/90 mb-0.5 leading-none font-medium'>
-          {phase.displayName}
+          {/^[A-Za-z0-9]{5,10}$/.test(String(phase.displayName || '').trim()) && /[A-Z]/.test(phase.displayName) && /\d/.test(phase.displayName)
+            ? `阶段 ${phaseIndex + 1}`
+            : String(phase.displayName || `阶段 ${phaseIndex + 1}`).replace(/^(阶段|Phase)\s*0$/, `$1 ${phaseIndex + 1}`)}
         </div>
       )}
       {section !== 'reason' && skipNotice ? (

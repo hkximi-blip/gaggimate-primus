@@ -7,12 +7,12 @@ export function StatisticsMetricHeader({
   label,
   unit = null,
   value,
-  valueClassName = 'text-lg leading-none sm:text-xl',
+  valueClassName = 'text-base leading-none sm:text-xl',
 }) {
   return (
     <div className='flex items-center gap-2.5'>
       <div
-        className='flex h-10 w-10 shrink-0 items-center justify-center sm:h-11 sm:w-11'
+        className='hidden h-10 w-10 shrink-0 items-center justify-center min-[480px]:flex sm:h-11 sm:w-11'
         style={{
           color: accentColor,
         }}
@@ -22,10 +22,10 @@ export function StatisticsMetricHeader({
 
       <div className='min-w-0 flex-1'>
         <div className='flex items-baseline gap-1.5'>
-          <span className={`truncate ${valueClassName} ${STATISTICS_DENSE_VALUE_CLASS}`}>
+          <span className={`break-words ${valueClassName} ${STATISTICS_DENSE_VALUE_CLASS}`}>
             {value}
           </span>
-          {unit ? <span className='text-base-content/55 text-xs'>{unit}</span> : null}
+          {unit ? <span className='text-base-content/70 text-xs'>{unit}</span> : null}
         </div>
         <div className={`mt-1 truncate ${STATISTICS_METRIC_LABEL_CLASS}`}>{label}</div>
       </div>

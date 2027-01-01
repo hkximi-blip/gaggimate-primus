@@ -1,0 +1,226 @@
+/* ---- Settings v2 unification (2026-12-30): same language as
+   history/profiles/analyzer/statistics. Light minimal, sage
+   signature only, hairlines over shadows, capsule controls,
+   secondary text >=70%, touch >=44px. Presentation only. ---- */
+.settings-page h1 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+/* Section cards */
+.settings-page .card {
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 9%, transparent);
+  box-shadow: none;
+}
+.settings-page .card .card-header {
+  display: flex;
+  padding: 20px 24px 0;
+}
+@media (max-width: 1023px) {
+  .settings-page .card .card-header {
+    padding: 16px 16px 0;
+  }
+  .settings-page .card .card-body {
+    padding-top: 12px;
+  }
+}
+.settings-page .card .card-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.settings-page .card .card-body {
+  padding: 20px 24px 24px;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .settings-page .card .card-body {
+    padding: 16px;
+  }
+}
+/* Tabs: capsule row, active = ink fill (filter language) */
+.settings-page .tabs {
+  gap: 6px;
+  border-bottom: none;
+  flex-wrap: nowrap;
+  /* room to scroll the last tab fully clear of the arrow overlay */
+  padding-inline-end: 48px;
+  scroll-padding-inline-end: 48px;
+}
+.settings-page .tabs .tab {
+  flex: 0 0 auto;
+  flex-direction: row;
+  white-space: nowrap;
+  border-radius: 9999px;
+  min-height: 44px;
+  height: 44px;
+  padding-inline: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+  border-bottom: none;
+}
+.settings-page .tabs .tab.tab-active,
+.settings-page .tabs .tab[aria-selected='true'] {
+  background: var(--color-base-content);
+  color: var(--color-base-100);
+}
+/* Buttons: capsules, touch >=44px; sage reserved for primary */
+.settings-page .btn {
+  border-radius: 9999px;
+  box-shadow: none;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 160ms ease, filter 160ms ease;
+}
+.settings-page .btn:active {
+  transform: scale(0.98);
+}
+.settings-page .btn-secondary,
+.settings-page .btn-outline {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 18%, transparent);
+  color: var(--color-base-content);
+}
+.settings-page .btn-error {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-error) 55%, transparent);
+  color: var(--color-error);
+}
+.settings-page .btn-circle {
+  min-width: 44px;
+}
+/* Fields */
+.settings-page .input,
+.settings-page .textarea,
+.settings-page .select {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-base-content) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 12%, transparent);
+  min-height: 44px;
+  font-size: 14px;
+  box-shadow: none;
+}
+.settings-page .input:focus,
+.settings-page .textarea:focus,
+.settings-page .select:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.settings-page input[type='number'] {
+  font-variant-numeric: tabular-nums;
+}
+.settings-page .label-text,
+.settings-page .form-control > label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.settings-page .toggle {
+  --input-color: var(--color-primary);
+}
+.settings-page .range {
+  --range-thumb: var(--color-primary);
+  --range-fill: 0;
+  accent-color: var(--color-primary);
+}
+.settings-page .checkbox,
+.settings-page .radio {
+  accent-color: var(--color-primary);
+  min-width: 20px;
+  min-height: 20px;
+}
+/* Tiered secondary levels: helper text floors at /70, while decorative
+   glyphs (opacity-40) and disabled blocks (opacity-60) keep their own
+   weaker tier so disabled stays distinguishable. */
+.settings-page .text-base-content\/60 {
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+}
+/* Badges, alerts, menus, tables */
+.settings-page .badge {
+  border-radius: 9999px;
+  font-size: 12px;
+  padding: 2px 10px;
+}
+.settings-page .alert {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  box-shadow: none;
+  font-size: 14px;
+}
+.settings-page .menu {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.25);
+}
+.settings-page .menu :where(li > button) {
+  border-radius: 9999px;
+  min-height: 44px;
+}
+.settings-page table {
+  border-collapse: collapse;
+}
+.settings-page table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-base-content) 10%, transparent);
+}
+.settings-page table td {
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-base-content) 6%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-page .btn {
+    transition: none;
+  }
+  .settings-page .btn:active {
+    transform: none;
+  }
+}
+
+/* Dark theme: active tab fill one step below pure white */
+html[data-theme='hoyi'] .settings-page .tabs .tab.tab-active,
+html[data-theme='hoyi'] .settings-page .tabs .tab[aria-selected='true'] {
+  background: color-mix(in srgb, var(--color-base-content) 82%, transparent);
+}
+/* Toggle rows: whole row is the touch target */
+.settings-page .form-control > label.label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+/* Editable fields read as editable; values darker than placeholders */
+.settings-page .input,
+.settings-page .textarea,
+.settings-page .select {
+  background: color-mix(in srgb, var(--color-base-content) 6%, transparent);
+  border-color: color-mix(in srgb, var(--color-base-content) 18%, transparent);
+  color: var(--color-base-content);
+  font-weight: 500;
+}
+.settings-page .input::placeholder,
+.settings-page input::placeholder,
+.settings-page .textarea::placeholder {
+  color: color-mix(in srgb, var(--color-base-content) 45%, transparent);
+  font-weight: 400;
+}
+/* Subsection headings: one tier, no underline look */
+.settings-page h3 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+/* Disabled actions stay legible (Claude review), same as analyzer. */
+.settings-page .btn:disabled,
+.settings-page .btn[disabled] {
+  opacity: 0.55;
+  color: color-mix(in srgb, var(--color-base-content) 75%, transparent);
+}

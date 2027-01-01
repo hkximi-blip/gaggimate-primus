@@ -10,6 +10,18 @@ import { Spinner } from '../../../components/Spinner.jsx';
 import Section from '../../../components/Card.jsx';
 import { PatchNotes } from '../PatchNotes.jsx';
 
+// apiService.send throws synchronously today, but if it ever
+// returns a Promise its rejection must reach the same failure
+// path instead of becoming an unhandled rejection.
+function safeSend(apiService, message, onFail) {
+  try {
+    const result = apiService.send(message);
+    if (result && typeof result.catch === 'function') result.catch(onFail);
+  } catch {
+    onFail();
+  }
+}
+
 const imageUrlToBase64 = async blob => {
   return new Promise((onSuccess, onError) => {
     try {
@@ -84,7 +96,7 @@ function OtaProgressView({ phase, progress, headless }) {
 function StorageAndMemorySection({ formData }) {
   const { t } = useLingui();
   return (
-    <Section title={t`Storage & Memory`} className='h-full'>
+    <Section title={t`Storage & Memory`}>
       <div className='grid grid-cols-1 gap-6'>
         {formData.spiffsTotal !== undefined && (
           <div className='flex flex-col space-y-2'>
@@ -167,7 +179,7 @@ function MaintenanceSection({
   const current = rebuildProgress.current;
   const total = rebuildProgress.total;
   return (
-    <Section title={t`Maintenance & Support`} className='h-full'>
+    <Section title={t`Maintenance & Support`}>
       <div className='flex flex-col flex-wrap gap-4 sm:flex-row'>
         <button type='button' className='btn btn-outline btn-sm' onClick={downloadSupportData}>
           <Trans>Download Support Data</Trans>
@@ -306,9 +318,12 @@ export function SystemTab() {
   }, [apiService]);
 
   useEffect(() => {
-    setTimeout(() => {
-      apiService.send({ tp: 'req:ota-settings' });
+    const timer = setTimeout(() => {
+      safeSend(apiService, { tp: 'req:ota-settings' }, () => {
+        setIsLoading(false); // machine unreachable: show tab, not endless skeleton
+      });
     }, 500);
+    return () => clearTimeout(timer);
   }, [apiService]);
 
   const formRef = useRef();
@@ -319,14 +334,20 @@ export function SystemTab() {
       setSubmitting(true);
       const form = formRef.current;
       const data = new FormData(form);
-      apiService.send({ tp: 'req:ota-settings', update: true, channel: data.get('channel') });
+      safeSend(
+        apiService,
+        { tp: 'req:ota-settings', update: true, channel: data.get('channel') },
+        () => setSubmitting(false),
+      );
     },
     [apiService],
   );
 
   const onUpdate = useCallback(
     component => {
-      apiService.send({ tp: 'req:ota-start', cp: component });
+      safeSend(apiService, { tp: 'req:ota-start', cp: component }, () => {
+        /* unconnected: button state already reflects it */
+      });
     },
     [apiService],
   );
@@ -339,7 +360,10 @@ export function SystemTab() {
     setRebuilt(false);
     setRebuilding(true);
     setRebuildProgress({ total: 0, current: 0, status: 'starting' });
-    apiService.send({ tp: 'req:history:rebuild' });
+    safeSend(apiService, { tp: 'req:history:rebuild' }, () => {
+      setRebuilding(false);
+      setRebuildProgress({ total: 0, current: 0, status: 'error' });
+    });
   }, [apiService]);
 
   if (phase > 0) {
@@ -351,20 +375,32 @@ export function SystemTab() {
   }
 
   return (
-    <div className='space-y-4 sm:space-y-6 lg:grid lg:grid-cols-2 lg:gap-4'>
+    <div className='flex flex-col gap-4 sm:gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4'>
       {/* Firmware updates channel */}
-      <Section title={t`System Version & Updates`} className='h-full'>
+      <Section title={t`System Version & Updates`}>
         <form ref={formRef} onSubmit={onSubmit} className='space-y-4'>
           <div className='form-control max-w-md'>
             <label htmlFor='channel' className='mb-2 block text-sm font-medium'>
               <Trans>Update Channel</Trans>
             </label>
             <div className='mb-2 flex w-full items-center gap-2'>
-              <select id='channel' name='channel' className='select select-bordered grow'>
-                <option value='latest' selected={formData.channel === 'latest'}>
+              <select
+                  id='channel'
+                  name='channel'
+                  className='select select-bordered grow'
+                  value={
+                    ['latest', 'nightly'].includes(formData.channel)
+                      ? formData.channel
+                      : 'latest'
+                  }
+                  onChange={e =>
+                    setFormData(prev => ({ ...prev, channel: e.currentTarget.value }))
+                  }
+                >
+                <option value='latest'>
                   {t({ message: 'Stable', context: 'update channel' })}
                 </option>
-                <option value='nightly' selected={formData.channel === 'nightly'}>
+                <option value='nightly'>
                   {t({ message: 'Nightly', context: 'update channel' })}
                 </option>
               </select>
@@ -380,7 +416,7 @@ export function SystemTab() {
             <span className='text-base-content/70 text-sm font-medium'>
               <Trans>Hardware</Trans>
             </span>
-            <span className='text-base-content font-semibold'>{formData.hardware}</span>
+            <span className='text-base-content font-semibold'>{formData.hardware || '—'}</span>
           </div>
 
           <div className='flex flex-col space-y-1'>
@@ -388,16 +424,22 @@ export function SystemTab() {
               <Trans>Controller Connection</Trans>
             </span>
             <span className='text-base-content flex items-center gap-2 font-semibold'>
-              {controllerLink === 'uart' && (
-                <Trans>
-                  UART (Roundtrip: {lat} ms, Resends: {rtx})
-                </Trans>
-              )}
-              {controllerLink === 'ble' && (
-                <Trans>
-                  Bluetooth, {rssi}dB (Roundtrip: {lat} ms, Resends: {rtx})
-                </Trans>
-              )}
+              {controllerLink === 'uart' &&
+                (Number.isFinite(lat) ? (
+                  <Trans>
+                    UART (Roundtrip: {lat} ms, Resends: {rtx ?? '—'})
+                  </Trans>
+                ) : (
+                  'UART'
+                ))}
+              {controllerLink === 'ble' &&
+                (Number.isFinite(lat) ? (
+                  <Trans>
+                    Bluetooth, {rssi}dB (Roundtrip: {lat} ms, Resends: {rtx ?? '—'})
+                  </Trans>
+                ) : (
+                  `Bluetooth${Number.isFinite(rssi) ? `, ${rssi}dB` : ''}`
+                ))}
               {controllerLink === 'none' && <Trans>Not connected</Trans>}
               <span
                 className={`indicator-item status ${getLinkStatusClass(controllerLink, rssi)}`}
@@ -411,7 +453,7 @@ export function SystemTab() {
             </span>
             <div className='flex flex-wrap items-center gap-2'>
               <span className='text-base-content font-semibold break-all'>
-                {formData.controllerVersion}
+                {formData.controllerVersion || '—'}
               </span>
               {formData.controllerUpdateAvailable && (
                 <>
@@ -428,7 +470,7 @@ export function SystemTab() {
             </span>
             <div className='flex flex-wrap items-center gap-2'>
               <span className='text-base-content font-semibold break-all'>
-                {formData.displayVersion}
+                {formData.displayVersion || '—'}
               </span>
               {formData.displayUpdateAvailable && (
                 <>

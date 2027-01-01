@@ -1,6 +1,7 @@
 import { ANALYZER_DB_KEYS } from './constants';
+import { safeStorage } from '../../../utils/safeStorage.js';
 
-export const saveToStorage = (key, value, storage = localStorage) => {
+export const saveToStorage = (key, value, storage = safeStorage) => {
   try {
     storage.setItem(key, JSON.stringify(value));
   } catch (e) {
@@ -8,7 +9,7 @@ export const saveToStorage = (key, value, storage = localStorage) => {
   }
 };
 
-export const loadFromStorage = (key, defaultValue = null, storage = localStorage) => {
+export const loadFromStorage = (key, defaultValue = null, storage = safeStorage) => {
   try {
     const item = storage.getItem(key);
     return item ? JSON.parse(item) : defaultValue;

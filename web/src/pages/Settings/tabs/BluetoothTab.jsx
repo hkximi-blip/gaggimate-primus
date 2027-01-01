@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
-import { useQuery } from 'preact-fetching';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { msg } from '@lingui/core/macro';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -25,12 +24,22 @@ const CONNECT_ERROR_MESSAGES = {
   request_failed: msg`GaggiMate didn't accept the request. Check the connection and try again.`,
 };
 
+const FETCH_TIMEOUT_MS = 8000;
+
 async function fetchJson(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+  // A hung request must not wedge the refresh loop forever: abort after
+  // FETCH_TIMEOUT_MS so the in-flight guard is always released.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
   }
-  return response.json();
 }
 
 function batteryIcon(pct) {
@@ -49,32 +58,72 @@ function batteryColorClass(pct) {
 
 export function BluetoothTab() {
   const { t, i18n } = useLingui();
-  const [key, setKey] = useState(0);
   const [scaleData, setScaleData] = useState([]);
   const [connectingUuid, setConnectingUuid] = useState(null);
   const [forgettingUuid, setForgettingUuid] = useState(null);
   const mode = machine.value.status.mode;
   const { scanning: isScanning, connectError, disconnected } = machine.value.scale;
 
-  useEffect(() => {
-    const intervalHandle = setInterval(() => {
-      setKey(Date.now().valueOf());
-    }, 10000);
+  // Poll manually instead of rotating a useQuery key every 10s: a fresh key
+  // has no cache entry, so the list flashed back to the skeleton on every
+  // refresh and dead cache entries accumulated. Previous data stays visible
+  // while a refresh is in flight; only the first load shows the skeleton.
+  const [fetchedScales, setFetchedScales] = useState([]);
+  const [connectedScale, setConnectedScale] = useState(undefined);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isInfoLoading, setIsInfoLoading] = useState(true);
+  const [isError, setIsError] = useState(false);
+  const [isInfoError, setIsInfoError] = useState(false);
+  const refreshInFlight = useRef(false);
+  const refreshPending = useRef(false);
+  const mounted = useRef(true);
 
-    return () => clearInterval(intervalHandle);
+  const refreshScales = useCallback(async () => {
+    // A refresh requested while one is running (e.g. scan finished or a
+    // connect timed out during the 10s poll) is queued, not dropped:
+    // it reruns once as soon as the current fetch settles.
+    if (refreshInFlight.current) {
+      refreshPending.current = true;
+      return;
+    }
+    refreshInFlight.current = true;
+    try {
+      do {
+        refreshPending.current = false;
+        const [listResult, infoResult] = await Promise.allSettled([
+          fetchJson('/api/scales/list'),
+          fetchJson('/api/scales/info'),
+        ]);
+        if (!mounted.current) return;
+        if (listResult.status === 'fulfilled') {
+          setFetchedScales(listResult.value ?? []);
+          setIsError(false);
+        } else {
+          setIsError(true);
+        }
+        if (infoResult.status === 'fulfilled') {
+          setConnectedScale(infoResult.value);
+          setIsInfoError(false);
+        } else {
+          setIsInfoError(true);
+        }
+        setIsLoading(false);
+        setIsInfoLoading(false);
+      } while (refreshPending.current && mounted.current);
+    } finally {
+      refreshInFlight.current = false;
+    }
   }, []);
 
-  const {
-    isLoading,
-    isError,
-    data: fetchedScales = [],
-  } = useQuery(`scales-${key}`, () => fetchJson('/api/scales/list'));
-
-  const {
-    isLoading: isInfoLoading,
-    isError: isInfoError,
-    data: connectedScale,
-  } = useQuery(`scale-info-${key}`, () => fetchJson('/api/scales/info'));
+  useEffect(() => {
+    mounted.current = true;
+    refreshScales();
+    const intervalHandle = setInterval(refreshScales, 10000);
+    return () => {
+      mounted.current = false;
+      clearInterval(intervalHandle);
+    };
+  }, [refreshScales]);
 
   useEffect(() => {
     if (!connectedScale) {
@@ -103,10 +152,10 @@ export function BluetoothTab() {
   const wasScanning = useRef(isScanning);
   useEffect(() => {
     if (wasScanning.current && !isScanning) {
-      setKey(Date.now().valueOf());
+      refreshScales();
     }
     wasScanning.current = isScanning;
-  }, [isScanning]);
+  }, [isScanning, refreshScales]);
 
   // A connect attempt ends with a success/error event; also clear a stale one in case neither arrives.
   useEffect(() => {
@@ -120,10 +169,10 @@ export function BluetoothTab() {
     }
     const handle = setTimeout(() => {
       setConnectingUuid(null);
-      setKey(Date.now().valueOf());
+      refreshScales();
     }, CONNECT_PENDING_MS);
     return () => clearTimeout(handle);
-  }, [connectingUuid]);
+  }, [connectingUuid, refreshScales]);
 
   // The scale reconnected: the disconnect notice no longer applies.
   useEffect(() => {
@@ -169,14 +218,14 @@ export function BluetoothTab() {
       const data = new FormData();
       data.append('uuid', uuid);
       await fetchJson('/api/scales/connect', { method: 'post', body: data });
-      setKey(Date.now().valueOf());
+      refreshScales();
     } catch (error) {
       console.error('Connection failed:', error);
       updateScaleState({
         connectError: { address: uuid, reason: 'request_failed', at: Date.now() },
       });
     }
-  }, []);
+  }, [refreshScales]);
 
   const onForget = useCallback(async uuid => {
     setForgettingUuid(uuid);
@@ -186,13 +235,13 @@ export function BluetoothTab() {
       // The plugin forgets on its next loop tick; refresh just after.
       setTimeout(() => {
         setForgettingUuid(null);
-        setKey(Date.now().valueOf());
+        refreshScales();
       }, 500);
     } catch (error) {
       console.error('Forget failed:', error);
       setForgettingUuid(null);
     }
-  }, []);
+  }, [refreshScales]);
 
   const loading = isLoading || isInfoLoading;
   const errorAddress = connectError?.address;
@@ -340,7 +389,7 @@ function ScaleList(props) {
                     className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${
                       scale.connected
                         ? 'bg-success/20 text-success'
-                        : 'bg-base-200 text-base-content/50'
+                        : 'bg-base-200 text-base-content/70'
                     }`}
                   >
                     <FontAwesomeIcon icon={faScaleBalanced} size='lg' />

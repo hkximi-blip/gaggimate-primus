@@ -37,7 +37,7 @@ export function MobileChartScrubber({
     >
       <div className='shot-chart-mobile-scrubber__track' aria-hidden='true' />
       <div className='shot-chart-mobile-scrubber__hint' aria-hidden='true'>
-        <Trans>Swipe</Trans>
+        <Trans>Drag to inspect each second</Trans>
       </div>
       <input
         type='range'

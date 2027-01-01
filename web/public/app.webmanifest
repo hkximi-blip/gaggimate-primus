@@ -1,12 +1,1 @@
-{
-  "theme_color": "#0A1120",
-  "background_color": "#E3E9F4",
-  "orientation": "any",
-  "display": "fullscreen",
-  "dir": "auto",
-  "lang": "en-US",
-  "name": "GaggiMate Web UI",
-  "short_name": "GaggiMate",
-  "start_url": "/",
-  "scope": "/"
-}
+{"background_color":"#f7f5f0","dir":"ltr","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icon-maskable-512.png","type":"image/png"}],"lang":"zh-CN","name":"为咖啡发电 · GaggiMate","orientation":"any","scope":"/","short_name":"咖啡发电","start_url":"/","theme_color":"#f7f5f0"}

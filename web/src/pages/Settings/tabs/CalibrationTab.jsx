@@ -49,9 +49,9 @@ export function CalibrationTab({ formData, setField }) {
   }, [apiService]);
 
   return (
-    <div className='space-y-4 sm:space-y-6 lg:grid lg:grid-cols-2 lg:gap-4'>
+    <div className='flex flex-col gap-4 sm:gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4'>
       {/* PID Autotune Section */}
-      <Section title={t`PID Autotune`} className='h-full'>
+      <Section title={t`PID Autotune`}>
         {autotuneActive && (
           <div className='space-y-4'>
             <div className='w-full'>
@@ -216,7 +216,7 @@ export function CalibrationTab({ formData, setField }) {
       </Section>
 
       {/* Pump Flow Tuning Section */}
-      <Section title={t`Pump Flow Calibration`} className='h-full'>
+      <Section title={t`Pump Flow Calibration`}>
         <PumpFlowCalibration
           currentCoeffs={formData.pumpModelCoeffs}
           onApplied={coeffs => setField('pumpModelCoeffs', coeffs)}

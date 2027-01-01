@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   LEGEND_BLOCK_LABELS,
@@ -67,9 +68,15 @@ export function ShotChartLegendToggles({
   onLegendToggle,
   visibility,
   className = 'flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5',
+  foldable = false,
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const coreLabels = ['Pressure', 'Pump Flow', 'Temp', 'Weight'];
+  const effectiveLabels =
+    foldable && !expanded ? labels.filter(label => coreLabels.includes(label)) : labels;
+  const foldedCount = labels.length - effectiveLabels.length;
   const renderableLabels = getRenderableLegendLabels({
-    labels,
+    labels: effectiveLabels,
     hiddenLegendLabels,
     hasWeightData,
     hasWeightFlowData,
@@ -107,6 +114,16 @@ export function ShotChartLegendToggles({
           </button>
         );
       })}
+      {foldable && foldedCount > 0 ? (
+        <button
+          type='button'
+          onClick={() => setExpanded(value => !value)}
+          aria-expanded={expanded}
+          className='text-base-content/65 hover:bg-base-content/5 hover:text-base-content inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full px-2 text-xs transition'
+        >
+          {expanded ? '收起图例' : `更多图例 +${foldedCount}`}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -335,81 +335,46 @@ export const phaseLabelOverlayPlugin = {
   id: 'phaseLabelOverlay',
   afterDraw(chart, _args, pluginOptions = {}) {
     if (!chart?.chartArea || !chart?.scales?.x) return;
-
     const labels = Array.isArray(pluginOptions.labels) ? pluginOptions.labels : [];
     if (labels.length === 0) return;
-
     const ctx = chart.ctx;
-    const top = chart.chartArea.top + PHASE_LABEL_TOP_INSET;
     const labelScale = getChartLabelScale(chart);
-
     ctx.save();
-    ctx.font = PHASE_LABEL_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-
     labels.forEach(labelMeta => {
       if (!labelMeta?.display) return;
-
-      const text = String(labelMeta.label || '');
+      let text = String(labelMeta.label || '');
       if (!text) return;
-
       const x = chart.scales.x.getPixelForValue(labelMeta.xValue);
       if (!Number.isFinite(x)) return;
-
       const isPhaseNumber = Boolean(labelMeta.usePhaseNumbers);
-      ctx.font = isPhaseNumber
-        ? `700 ${10 * labelScale}px ${CHART_LABEL_FONT_FAMILY}`
-        : `${11 * labelScale}px ${CHART_LABEL_FONT_FAMILY}`;
+      ctx.font = `${isPhaseNumber ? '700 ' : ''}${11 * labelScale}px ${CHART_LABEL_FONT_FAMILY}`;
+      // Band width in px: if the real name does not fit, fall back to its number.
+      const startPx = Number.isFinite(labelMeta.startX) ? chart.scales.x.getPixelForValue(labelMeta.startX) : null;
+      const endPx = Number.isFinite(labelMeta.endX) ? chart.scales.x.getPixelForValue(labelMeta.endX) : null;
+      const bandWidth = startPx !== null && endPx !== null ? Math.abs(endPx - startPx) : Infinity;
+      if (!isPhaseNumber && ctx.measureText(text).width + 14 * labelScale > bandWidth) {
+        text = String((labelMeta.index ?? 0) + 1);
+        if (ctx.measureText(text).width + 10 * labelScale > bandWidth) return;
+      }
       const textWidth = ctx.measureText(text).width;
-      const boxWidth = textWidth + 8 * labelScale;
-      const boxHeight = 19 * labelScale;
-      const badgeWidth = Math.max(21 * labelScale, textWidth + 13 * labelScale);
-      const badgeHeight = 17 * labelScale;
-      const centerY = isPhaseNumber
-        ? chart.chartArea.top + PHASE_NUMBER_TOP_OFFSET
-        : top + boxWidth / 2;
-
+      const boxWidth = textWidth + 12 * labelScale;
+      const boxHeight = 18 * labelScale;
+      const centerY = chart.chartArea.top + PHASE_LABEL_TOP_INSET + boxHeight / 2;
       ctx.save();
       ctx.translate(x, centerY);
-      if (!isPhaseNumber) ctx.rotate(-Math.PI / 2);
-
-      if (isPhaseNumber) {
-        ctx.save();
-        ctx.globalAlpha = 0.82;
-        ctx.fillStyle = readCssColorVar('--color-base-100', INSIDE_AXIS_LABEL_BACKGROUND);
-        ctx.beginPath();
-        drawRoundedRect(ctx, {
-          x: -badgeWidth / 2,
-          y: -badgeHeight / 2,
-          width: badgeWidth,
-          height: badgeHeight,
-          radius: 999,
-        });
-        ctx.fill();
-        ctx.restore();
-        ctx.fillStyle = getNeutralAxisTickColor();
-      } else {
-        ctx.save();
-        ctx.globalAlpha = 0.82;
-        ctx.fillStyle = readCssColorVar('--color-base-100', INSIDE_AXIS_LABEL_BACKGROUND);
-        ctx.beginPath();
-        drawRoundedRect(ctx, {
-          x: -boxWidth / 2,
-          y: -boxHeight / 2,
-          width: boxWidth,
-          height: boxHeight,
-          radius: 999,
-        });
-        ctx.fill();
-        ctx.restore();
-
-        ctx.fillStyle = getNeutralAxisTickColor();
-      }
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = readCssColorVar('--color-base-100', INSIDE_AXIS_LABEL_BACKGROUND);
+      ctx.beginPath();
+      drawRoundedRect(ctx, { x: -boxWidth / 2, y: -boxHeight / 2, width: boxWidth, height: boxHeight, radius: 999 });
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = getNeutralAxisTickColor();
       ctx.fillText(text, 0, 0);
       ctx.restore();
     });
-
     ctx.restore();
   },
 };

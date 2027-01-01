@@ -15,7 +15,7 @@ export function ProfileGroupTable({ profileGroups, showTitle = true }) {
       <div className='overflow-x-auto'>
         <table className='table-xs table w-full'>
           <thead>
-            <tr className='text-xs opacity-60'>
+            <tr className='text-xs opacity-70'>
               <th>
                 <Trans>Profile</Trans>
               </th>

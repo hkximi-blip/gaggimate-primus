@@ -91,11 +91,12 @@ export const formatDuration = samples => {
 
 export const getShotDisplayName = shot => {
   if (!shot) return t`Unknown`;
-  if (shot.source === 'gaggimate') {
-    const displayId = shot.id || shot.name || t`Unknown`;
-    return `#${displayId}`;
-  }
-  return cleanName(shot.name || shot.storageKey || shot.id || t`Unknown`);
+  const curveName = cleanName(shot.profile || shot.profileName || '');
+  if (curveName) return curveName;
+  const rawName = cleanName(shot.name || '');
+  // Never surface opaque storage ids (e.g. zVIIm5) as a legend label.
+  if (rawName && !/^[A-Za-z0-9_-]{5,12}$/.test(rawName)) return rawName;
+  return '萃取记录';
 };
 
 export const calculateRatio = (doseIn, doseOut) => {

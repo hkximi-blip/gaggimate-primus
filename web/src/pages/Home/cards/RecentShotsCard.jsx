@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { useSignalEffect } from '@preact/signals';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMagnifyingGlassChart } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlassChart';
+import { faMugHot } from '@fortawesome/free-solid-svg-icons/faMugHot';
 import { parseBinaryIndex, indexToShotList } from '../../ShotHistory/parseBinaryIndex.js';
 import { ApiServiceContext } from '../../../services/ApiService.js';
 import { cleanName } from '../../ShotAnalyzer/utils/formatting.js';
@@ -85,25 +86,25 @@ function ShotMiniCard({ shot, slots }) {
   const dateLabel = formatShotDateTime(shot.timestamp, !clock24hSignal.value);
 
   return (
-    <div className='bg-base-200 flex min-w-0 flex-row items-center gap-3 rounded-xl p-3 sm:flex-col sm:items-stretch lg:p-2.5 xl:p-3'>
+    <div className='bg-base-content/5 flex min-w-0 flex-row items-center gap-4 rounded-2xl p-4 sm:flex-col sm:items-stretch'>
       {/* Identity — left on mobile, top on sm+ */}
       <div className='flex min-w-0 flex-1 items-start gap-2'>
         <div className='min-w-0 flex-1'>
           <div className='text-base-content truncate text-sm font-semibold'>
             shot-{shot.id}
-            <span className='text-base-content/45 ml-1.5 text-xs font-normal'>
+            <span className='text-base-content/75 ml-2 text-xs font-normal'>
               · {getRelativeDayLabel(shot.timestamp)}
             </span>
           </div>
-          <div className='text-base-content/60 truncate text-xs'>{profileLabel}</div>
+          <div className='text-base-content/75 truncate text-xs'>{profileLabel}</div>
           {/* Date shown below profile on mobile only */}
-          <div className='mt-0.5 sm:hidden'>
-            <span className='text-base-content/45 text-xs italic'>{dateLabel}</span>
+          <div className='mt-1 sm:hidden'>
+            <span className='text-base-content/75 text-xs italic'>{dateLabel}</span>
           </div>
         </div>
         <a
           href={analyzerUrl}
-          className='text-base-content/30 hover:text-primary shrink-0 text-xs transition-colors'
+          className='text-base-content/70 hover:bg-base-content/5 hover:text-base-content -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs transition-colors'
           aria-label={t`Open in Analyzer`}
           title={t`Open in Analyzer`}
         >
@@ -112,21 +113,21 @@ function ShotMiniCard({ shot, slots }) {
       </div>
 
       {/* Metrics — right on mobile, below identity on sm+ */}
-      <div className='flex shrink-0 gap-2 sm:mt-1.5 lg:gap-1.5 xl:gap-2'>
+      <div className='flex shrink-0 gap-2 sm:mt-2'>
         {slots.map(slotId => {
           const def = METRIC_DEFS[slotId];
           const value = def ? def.getValue(shot) : null;
           return (
             <div key={slotId} className='min-w-0 flex-1 text-center'>
-              <div className='flex items-baseline justify-center gap-1.5 lg:gap-1 xl:gap-1.5'>
-                <span className='text-base-content text-sm font-bold'>{value ?? '—'}</span>
+              <div className='flex items-baseline justify-center gap-2'>
+                <span className='text-base-content text-sm font-semibold'>{value ?? '—'}</span>
                 {value != null && def && (
-                  <span className='text-base-content/55 text-xs lg:text-[0.68rem] xl:text-xs'>
+                  <span className='text-base-content/70 text-xs'>
                     {def.unit}
                   </span>
                 )}
               </div>
-              <div className='text-base-content/50 text-[0.6rem] font-semibold tracking-wider uppercase'>
+              <div className='text-base-content/75 text-xs font-semibold tracking-wider uppercase'>
                 {def ? i18n._(def.labelMsg) : slotId}
               </div>
             </div>
@@ -135,8 +136,8 @@ function ShotMiniCard({ shot, slots }) {
       </div>
 
       {/* Date shown below metrics on sm+ only */}
-      <div className='mt-1 hidden sm:block'>
-        <span className='text-base-content/45 text-xs italic'>{dateLabel}</span>
+      <div className='mt-2 hidden sm:block'>
+        <span className='text-base-content/75 text-xs italic'>{dateLabel}</span>
       </div>
     </div>
   );
@@ -149,10 +150,10 @@ ShotMiniCard.propTypes = {
 
 function ShotMiniCardSkeleton({ slots }) {
   return (
-    <div className='bg-base-200 flex min-w-0 flex-col gap-2 rounded-xl p-3'>
+    <div className='bg-base-content/5 flex min-w-0 flex-col gap-2 rounded-2xl p-4'>
       <SkeletonBlock className='h-2.5 w-3/4' />
       <SkeletonBlock className='h-2 w-1/2' />
-      <div className='mt-1 flex gap-2'>
+      <div className='mt-2 flex gap-2'>
         {slots.map((_, i) => (
           <div key={i} className='flex flex-1 flex-col items-center gap-1'>
             <SkeletonBlock className='h-3.5 w-7' />
@@ -169,7 +170,7 @@ ShotMiniCardSkeleton.propTypes = {
   slots: PropTypes.arrayOf(PropTypes.string).isRequired,
 };
 
-export function RecentShotsCard() {
+export function RecentShotsCard({ variant = 'list' }) {
   const apiService = useContext(ApiServiceContext);
   const [shots, setShots] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -209,7 +210,7 @@ export function RecentShotsCard() {
 
     (async () => {
       try {
-        const list = await loadRecentShots(recentShotCountSignal.value);
+        const list = await loadRecentShots(variant === 'single' ? 1 : recentShotCountSignal.value);
         if (cancelled) return;
         setShots(list);
         setLoading(false);
@@ -221,13 +222,13 @@ export function RecentShotsCard() {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, variant]);
 
   if (loading) {
     return (
-      <div className='card bg-base-100 flex flex-col gap-2 rounded-xl p-3'>
+      <div className='card bg-base-100 flex h-full flex-col gap-4 rounded-3xl p-6'>
         <SkeletonBlock className='h-2 w-20' />
-        <div className='grid grid-cols-1 gap-3 sm:[grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]'>
+        <div className='grid grid-cols-1 gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]'>
           {Array.from({ length: recentShotCountSignal.value }).map((_, i) => (
             <ShotMiniCardSkeleton key={i} slots={slots} />
           ))}
@@ -235,14 +236,41 @@ export function RecentShotsCard() {
       </div>
     );
   }
+  if (variant === 'single') {
+    const shot = shots[0];
+    return (
+      <div className='card bg-base-100 flex h-full flex-col gap-4 rounded-3xl p-6'>
+        <div className='text-base font-semibold tracking-tight'>
+          <Trans>Recent Shots</Trans>
+        </div>
+        {shot ? (
+          <div className='flex min-w-0 flex-1 flex-col justify-center gap-2'>
+            {/* TODO: bean name is not in the history index; show placeholder. */}
+            <div className='truncate text-lg font-semibold tracking-tight'>—</div>
+            <div className='text-base-content/75 truncate text-base'>
+              {cleanName(shot.profile || '—')}
+            </div>
+            <div className='text-lg' aria-label='rating'>
+              {shot.rating != null ? '★'.repeat(Math.min(5, shot.rating)) : '—'}
+            </div>
+          </div>
+        ) : (
+          <div className='text-base-content/70 flex flex-1 flex-col items-center justify-center gap-3 py-3 text-center'>
+            <FontAwesomeIcon icon={faMugHot} className='text-4xl' />
+            <span className='text-base'>—</span>
+          </div>
+        )}
+      </div>
+    );
+  }
   if (shots.length === 0) return null;
 
   return (
-    <div className='card bg-base-100 flex flex-col gap-2 rounded-xl p-3'>
-      <div className='text-base-content/50 text-[0.6rem] tracking-wider uppercase'>
+    <div className='card bg-base-100 flex flex-col gap-4 rounded-3xl p-6'>
+      <div className='text-base font-semibold tracking-tight'>
         <Trans>Recent Shots</Trans>
       </div>
-      <div className='grid grid-cols-1 gap-3 sm:[grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]'>
+      <div className='grid grid-cols-1 gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]'>
         {shots.map(shot => (
           <ShotMiniCard key={shot.id} shot={shot} slots={slots} />
         ))}
@@ -250,3 +278,7 @@ export function RecentShotsCard() {
     </div>
   );
 }
+
+RecentShotsCard.propTypes = {
+  variant: PropTypes.oneOf(['list', 'single']),
+};

@@ -4,6 +4,27 @@ const normalizeName = name =>
     .trim()
     .toLowerCase();
 
+// Imported records without phase names can carry a random id
+// (e.g. "Z17diS") as the name; never display that as a stage name.
+export function isGibberishPhaseName(name) {
+  const value = String(name || '').trim();
+  if (!value) return true;
+  // Random ids (Z17diS) mix a digit mid-string with a case flip;
+  // human names like PreInfuse1 / Bloom01 keep digits at the end.
+  return (
+    /^[A-Za-z0-9]{5,10}$/.test(value) &&
+    /[a-z][A-Z]/.test(value) &&
+    /\d/.test(value.replace(/\d+$/, ''))
+  );
+}
+
+export function cleanPhaseName(name, index) {
+  // Firmware byte-truncation can split UTF-8, leaving U+FFFD in the
+  // recorded name; drop broken characters, fall back if nothing sane.
+  const cleaned = String(name ?? '').replace(/\uFFFD+/g, '').trim();
+  return isGibberishPhaseName(cleaned) ? `阶段 ${index + 1}` : cleaned;
+}
+
 export function resolveProfilePhaseIndices(phaseNumbers, phaseNameMap, profileData) {
   const profilePhases = profileData?.phases || [];
   const matches = new Map();

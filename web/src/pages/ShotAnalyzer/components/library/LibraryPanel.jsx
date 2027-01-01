@@ -3,6 +3,7 @@
  * Coordinates library state, selection, and the extracted presentation modules.
  */
 
+import { safeSessionStorage } from '../../../../utils/safeStorage.js';
 import { t } from '@lingui/core/macro';
 import { ApiServiceContext } from '../../../../services/ApiService';
 import { exportLibraryItems } from '../../services/LibraryExportService';
@@ -108,7 +109,7 @@ export function LibraryPanel({
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false); // Specific state for import spinner
   const [librarySelectionTarget, setLibrarySelectionTarget] = useState('primaryShot');
-  const { isStuck, isMobileViewport, barRect } = useLibraryPanelLayoutState({
+  const { isStuck, isMobileViewport, isPortraitNarrow, barRect } = useLibraryPanelLayoutState({
     sentinelRef,
     barSlotRef,
     barRef,
@@ -175,7 +176,7 @@ export function LibraryPanel({
     profileItem => {
       if (!profileItem) return;
       try {
-        sessionStorage.setItem(
+        safeSessionStorage.setItem(
           'statsInitialContext',
           JSON.stringify(
             createLibraryProfileStatsContext({
@@ -422,6 +423,7 @@ export function LibraryPanel({
     getLibraryPanelLayoutStyles({
       collapsed,
       isMobileViewport,
+      isPortraitNarrow,
       isStuck,
       barRect,
     });

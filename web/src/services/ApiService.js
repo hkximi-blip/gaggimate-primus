@@ -49,7 +49,9 @@ export default class ApiService {
 
       const wsProtocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
       const socketUrl =
-        this.socketUrl ?? (isApp ? machineSocketUrl() : `${wsProtocol}${window.location.host}/ws`);
+        this.socketUrl ??
+        (machineSocketUrl() ??
+          (isApp || !window.location.host ? null : `${wsProtocol}${window.location.host}/ws`));
       // In the app there's nothing to connect to until a machine has been set up.
       if (!socketUrl) return;
       const socket = new WebSocket(socketUrl);

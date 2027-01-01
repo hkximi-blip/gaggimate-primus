@@ -43,13 +43,13 @@ function SummaryStatCard({ icon, label, value, accentColorVar }) {
   const accent = `var(${accentColorVar})`;
 
   return (
-    <div className='app-card-surface rounded-xl p-3 transition-shadow'>
+    <div className='app-card-surface rounded-xl p-4'>
       <StatisticsMetricHeader
         accentColor={accent}
         icon={icon}
         label={label}
         value={value}
-        valueClassName='text-lg leading-tight sm:text-xl'
+        valueClassName='text-lg leading-tight min-[480px]:text-2xl'
       />
     </div>
   );

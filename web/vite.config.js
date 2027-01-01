@@ -37,6 +37,9 @@ export default defineConfig(({ mode }) => ({
   },
 
   build: {
+    // Single-file export (file://) must not preload chunks via import.meta.url:
+    // {}.url is undefined there and throws Invalid URL at startup.
+    modulePreload: process.env.VITE_SINGLE_FILE ? false : undefined,
     // App builds go to their own dir so the firmware build's in-place gzip never leaks into the native bundle.
     outDir: mode === 'app' ? 'dist-app' : 'dist',
     // SPIFFS on the firmware caps path length at 32 chars and silently drops
@@ -47,6 +50,9 @@ export default defineConfig(({ mode }) => ({
     // well under the limit.
     rollupOptions: {
       output: {
+        // VITE_SINGLE_FILE=1: inline dynamic imports into one chunk for
+        // the standalone HTML export; normal firmware build keeps chunks.
+        ...(process.env.VITE_SINGLE_FILE ? { inlineDynamicImports: true } : {}),
         entryFileNames: 'assets/[hash].js',
         chunkFileNames: 'assets/[hash].js',
         assetFileNames: 'assets/[hash][extname]',

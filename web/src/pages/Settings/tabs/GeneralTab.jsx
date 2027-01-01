@@ -97,23 +97,24 @@ export function GeneralTab({
   const { t } = useLingui();
   const flushDuration = Math.min(20, Math.round(Number(formData.flushDuration ?? 5) / 5) * 5);
   return (
-    <div className='space-y-4 sm:space-y-6 lg:grid lg:grid-cols-2 lg:gap-4'>
+    <div className='flex flex-col gap-4 sm:gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4'>
       {/* User Preferences */}
-      <Section title={t`User Preferences`} className='h-full'>
+      <Section title={t`User Preferences`}>
         <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
           <SettingsFormField label={t`Startup Mode`} htmlFor='startup-mode' noMargin>
             <select
               id='startup-mode'
               name='startupMode'
               className='select select-bordered w-full'
+              value={
+                ['standby', 'brew'].includes(formData.startupMode)
+                  ? formData.startupMode
+                  : 'standby'
+              }
               onChange={onChange('startupMode')}
             >
-              <option value='standby' selected={formData.startupMode === 'standby'}>
-                {t({ message: 'Standby', context: 'machine mode' })}
-              </option>
-              <option value='brew' selected={formData.startupMode === 'brew'}>
-                {t({ message: 'Brew', context: 'machine mode' })}
-              </option>
+              <option value='standby'>{t({ message: 'Standby', context: 'machine mode' })}</option>
+              <option value='brew'>{t({ message: 'Brew', context: 'machine mode' })}</option>
             </select>
           </SettingsFormField>
           <SettingsFormField label={t`Startup Profile`} htmlFor='startup-profile' noMargin>
@@ -246,7 +247,7 @@ export function GeneralTab({
 
       {/* Display Settings — a headless board has no screen to configure */}
       {!headless.value && (
-        <Section title={t`Display Settings`} className='h-full'>
+        <Section title={t`Display Settings`}>
           <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
             <SettingsFormField label={t`Main Brightness (1-16)`} htmlFor='mainBrightness' noMargin>
               <input
@@ -261,7 +262,7 @@ export function GeneralTab({
                 onChange={onChange('mainBrightness')}
               />
             </SettingsFormField>
-            <SettingsFormField label={t`Display Theme`} htmlFor='themeMode' noMargin>
+            <SettingsFormField label={t`Machine Display Theme`} htmlFor='themeMode' noMargin>
               <select
                 id='themeMode'
                 name='themeMode'
@@ -348,7 +349,7 @@ export function GeneralTab({
 
       {/* Web Settings — in the app these live in App Settings and the dashboard customizer */}
       {isApp && (
-        <Section title={t`Theme & Notifications`} className='h-full'>
+        <Section title={t`Theme & Notifications`}>
           <p className='text-sm'>
             <Trans>
               Settings for this phone, like the theme and notifications, are in{' '}
@@ -361,9 +362,9 @@ export function GeneralTab({
         </Section>
       )}
       {!isApp && (
-        <Section title={t`Web Settings`} className='h-full'>
+        <Section title={t`Web Settings`}>
           <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
-            <SettingsFormField label={t`Theme`} htmlFor='webui-theme' noMargin>
+            <SettingsFormField label={t`Web Theme`} htmlFor='webui-theme' noMargin>
               <select
                 id='webui-theme'
                 name='webui-theme'
@@ -374,6 +375,9 @@ export function GeneralTab({
                   handleThemeChange(e);
                 }}
               >
+                <option value='hoyi-light'>浅色</option>
+                <option value='hoyi'>深色</option>
+                <option value='hoyi-system'>跟随系统</option>
                 <option value='system'>{t({ message: 'System', context: 'theme' })}</option>
                 <option value='light'>{t({ message: 'Light', context: 'theme' })}</option>
                 <option value='dark'>{t({ message: 'Dark', context: 'theme' })}</option>
@@ -401,7 +405,7 @@ export function GeneralTab({
       )}
 
       {/* Network / System Preferences */}
-      <Section title={t`System & Network`} className='h-full'>
+      <Section title={t`System & Network`}>
         <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
           <SettingsFormField label={t`Wi-Fi SSID`} htmlFor='wifiSsid' noMargin>
             <input
@@ -457,10 +461,11 @@ export function GeneralTab({
               id='timezone'
               name='timezone'
               className='select select-bordered w-full'
+              value={timezones.includes(formData.timezone) ? formData.timezone : timezones[0]}
               onChange={onChange('timezone')}
             >
               {timezones.map(tz => (
-                <option key={tz} value={tz} selected={formData.timezone === tz}>
+                <option key={tz} value={tz}>
                   {tz}
                 </option>
               ))}
@@ -480,7 +485,7 @@ export function GeneralTab({
       </Section>
 
       {/* Warnings */}
-      <Section title={t`Warnings`} className='h-full'>
+      <Section title={t`Warnings`}>
         <p className='text-base-content/70 mb-4 text-sm'>
           <Trans>
             Warnings are shown on the display. An error additionally asks for confirmation before a

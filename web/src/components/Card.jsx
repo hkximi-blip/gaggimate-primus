@@ -29,7 +29,7 @@ export default function Card({
 
   return (
     <div
-      className={`card bg-base-100 min-h-0 min-w-0 shadow-xl ${gridClasses} ${fullHeight ? 'h-full' : ''} ${className}`}
+      className={`card bg-base-100 border-base-content/10 min-h-0 min-w-0 border shadow-none ${gridClasses} ${fullHeight ? 'h-full' : ''} ${className}`}
       role={role}
     >
       {title && (

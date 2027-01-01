@@ -2,8 +2,8 @@ import { t } from '@lingui/core/macro';
 
 export const TARGET_FLOW_MAX = 12;
 export const TARGET_PRESSURE_MAX = 16;
-export const STANDARD_LINE_WIDTH = 4;
-export const THIN_LINE_WIDTH = STANDARD_LINE_WIDTH / 2;
+export const STANDARD_LINE_WIDTH = 2.5;
+export const THIN_LINE_WIDTH = 1;
 
 export const BREW_BY_TIME_LABEL = '\u23F1';
 export const BREW_BY_WEIGHT_LABEL = '\u2696';

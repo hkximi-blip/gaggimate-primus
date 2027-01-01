@@ -5,7 +5,7 @@ import { activateLocale, i18n } from './i18n.js';
 import { isApp } from './app/platform.js';
 import { hasConnected, initApp, onAppRendered } from './app/index.js';
 import { ConnectionGate } from './app/ConnectionGate.jsx';
-import { activeMachine, showMachineSetup } from './app/machines.js';
+import { activeMachine, installMachineApiRewrite, loadMachines, showMachineSetup } from './app/machines.js';
 import { MachineSetup } from './app/MachineSetup.jsx';
 import { checkSetup, setupNeeded } from './pages/SetupWizard/setupState.js';
 
@@ -20,9 +20,10 @@ import { LocationProvider, Router, Route, ErrorBoundary, useLocation } from 'pre
 import lazy from 'preact-iso/lazy';
 
 import ApiService, { ApiServiceContext } from './services/ApiService.js';
-import { Navigation } from './components/Navigation.jsx';
+import { Navigation, ThemeCycleButton } from './components/Navigation.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars } from '@fortawesome/free-solid-svg-icons/faBars';
+import { safeStorage, storagePersistent } from './utils/safeStorage.js';
 
 // Each page lazy-loads as its own Vite chunk so the initial bundle stays small.
 // Chart.js, FontAwesome icon sets, and the analyzer/statistics views are too
@@ -33,6 +34,7 @@ const Settings = lazy(() => import('./pages/Settings/index.jsx').then(m => m.Set
 const ProfileList = lazy(() => import('./pages/ProfileList/index.jsx').then(m => m.ProfileList));
 const ProfileEdit = lazy(() => import('./pages/ProfileEdit/index.jsx').then(m => m.ProfileEdit));
 const ShotHistory = lazy(() => import('./pages/ShotHistory/index.jsx').then(m => m.ShotHistory));
+const Beans = lazy(() => import('./pages/Beans/index.jsx').then(m => m.Beans));
 const ShotAnalyzer = lazy(() => import('./pages/ShotAnalyzer/index.jsx').then(m => m.ShotAnalyzer));
 const StatisticsPage = lazy(() =>
   import('./pages/Statistics/index.jsx').then(m => m.StatisticsPage),
@@ -51,16 +53,10 @@ let apiService;
 const DESKTOP_NAV_COLLAPSED_STORAGE_KEY = 'gaggimate.desktopNavCollapsed';
 
 function readInitialDesktopNavCollapsed() {
-  // The drawer is an overlay below md, so it always starts closed there; the stored state is desktop-only.
-  if (globalThis.window?.innerWidth < 768) return true;
-  const storage = globalThis.window?.localStorage;
-  if (!storage) return true;
-
-  try {
-    return storage.getItem(DESKTOP_NAV_COLLAPSED_STORAGE_KEY) !== 'false';
-  } catch {
-    return true;
-  }
+  // V2: the slim icon rail is the resting state at every width; the
+  // labelled drawer is an overlay the user opens on demand. Only an
+  // explicit stored expansion from v1 is ignored on purpose.
+  return true;
 }
 
 const RedirectTo = to =>
@@ -76,7 +72,7 @@ export function App() {
   const [navCollapsed, setNavCollapsed] = useState(readInitialDesktopNavCollapsed);
 
   useEffect(() => {
-    const storage = globalThis.window?.localStorage;
+    const storage = safeStorage;
     if (!storage || globalThis.window.innerWidth < 768) return;
 
     try {
@@ -85,12 +81,6 @@ export function App() {
       // Ignore storage write failures so the navigation still works in restricted browsers.
     }
   }, [navCollapsed]);
-
-  useEffect(() => {
-    const handleOpenNav = () => setNavCollapsed(false);
-    window.addEventListener('open-mobile-nav', handleOpenNav);
-    return () => window.removeEventListener('open-mobile-nav', handleOpenNav);
-  }, []);
 
   const machineKey = activeMachine.value?.id;
   useEffect(() => {
@@ -103,16 +93,42 @@ export function App() {
   }
 
   return (
-    <LocationProvider>
+    <LocationProvider url={location.protocol === 'file:' ? location.hash.slice(1) || '/' : undefined}>
       <ApiServiceContext.Provider value={apiService}>
         {isApp && showMachineSetup.value && <MachineSetup />}
-        <div className='bg-base-300 flex h-screen overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'>
+        <div className='app-shell bg-base-300 flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]'>
           <Navigation
             collapsed={navCollapsed}
             onToggleCollapsed={() => setNavCollapsed(collapsed => !collapsed)}
           />
-          <div className='flex flex-1 flex-col overflow-x-hidden overflow-y-auto'>
-            <div className='flex min-h-0 w-full flex-1 flex-col p-4'>
+          {/* No top status bar (removed at the user's request): page
+              titles live in each page, machine status at the rail foot.
+              Narrow portrait keeps one floating button to open the
+              drawer; content top padding reserves its corner at rest,
+              and the button itself is translucent with backdrop blur
+              so scrolled content stays readable underneath instead of
+              being covered by a solid disc. It sits inside the safe
+              area on both axes (below/right of any notch inset). */}
+          <button
+            type='button'
+            aria-label='打开导航'
+            onClick={() => setNavCollapsed(false)}
+            className='border-base-content/15 bg-base-100/65 fixed top-[calc(env(safe-area-inset-top)+0.75rem)] left-[calc(env(safe-area-inset-left)+1rem)] z-40 flex h-11 w-11 items-center justify-center rounded-full border shadow-sm backdrop-blur-md md:hidden landscape:hidden'
+          >
+            <FontAwesomeIcon icon={faBars} />
+          </button>
+          <ThemeCycleButton variant='floating' />
+          <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto'>
+            {!storagePersistent() && (
+              <p
+                role='alert'
+                className='bg-warning/15 text-base-content mx-4 mt-16 rounded-2xl px-4 py-2.5 text-sm md:mx-6 md:mt-4'
+              >
+                浏览器存储受限（预览/隐私模式）：页面可正常使用，但豆仓、方案草稿、AI
+                密钥、分析导入记录等本地数据仅本次打开有效，刷新后不保存。
+              </p>
+            )}
+            <div className='flex min-h-0 w-full flex-1 flex-col p-4 pt-16 md:p-6 lg:p-6 max-md:landscape:p-4'>
               <div className='grid min-h-0 flex-1 grid-cols-1'>
                 <div className='min-h-0'>
                   <ErrorBoundary>
@@ -132,6 +148,7 @@ export function App() {
                         <Route path='/scales' component={RedirectTo('/settings/bluetooth')} />
                         <Route path='/pidtune' component={RedirectTo('/settings/calibration')} />
                         <Route path='/history' component={ShotHistory} />
+                        <Route path='/beans' component={Beans} />
                         <Route path='/analyzer' component={ShotAnalyzer} />
                         <Route path='/statistics' component={StatisticsPage} />
                         <Route
@@ -148,24 +165,26 @@ export function App() {
               </div>
             </div>
           </div>
-          {navCollapsed && (
-            <div className='fab end-auto bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] md:hidden landscape:hidden'>
-              <button
-                className='btn btn-lg btn-circle btn-primary'
-                onClick={() => setNavCollapsed(false)}
-              >
-                <FontAwesomeIcon icon={faBars} />
-              </button>
-            </div>
-          )}
         </div>
       </ApiServiceContext.Provider>
     </LocationProvider>
   );
 }
 
+// Standalone single-file export opened via file://: pathname is the
+// file path (router would 404) and pushState('/x') throws. Keep routes
+// in the hash instead; normal http serving is untouched.
+if (location.protocol === 'file:') {
+  for (const m of ['pushState', 'replaceState']) {
+    const orig = history[m].bind(history);
+    history[m] = (state, title, url) =>
+      orig(state, title, typeof url === 'string' && url.startsWith('/') ? `#${url}` : url);
+  }
+}
+
 async function boot() {
   if (isApp) await initApp();
+  else { await loadMachines(); installMachineApiRewrite(); }
   apiService = new ApiService();
   apiService.connect();
   // Must be called before render
@@ -177,7 +196,19 @@ async function boot() {
     </I18nProvider>,
     document.getElementById('app'),
   );
+  // Boot succeeded: retire the index.html fallback (old-Safari guard).
+  window.__gmBooted = true;
+  document.getElementById('boot-fallback')?.remove();
   if (isApp) onAppRendered(apiService);
 }
 
 boot();
+
+// PWA app-shell cache. Service workers require a secure context
+// (https or localhost); on the machine's plain-http LAN address this
+// silently does nothing and the page works exactly as before.
+if (!isApp && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

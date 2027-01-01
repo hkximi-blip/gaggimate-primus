@@ -1,5 +1,46 @@
 import { TclConverter } from './TclConverter.js';
 
+// Same acceptance as the analyzer import: name counts as label,
+// missing type/description get defaults instead of rejection.
+export function normalizeImportedProfile(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return profile;
+  const label =
+    typeof profile.label === 'string' && profile.label.trim()
+      ? profile.label
+      : typeof profile.name === 'string' && profile.name.trim()
+        ? profile.name.trim().replace(/[_-]+/g, ' ').trim() || profile.label
+        : profile.label;
+  return {
+    ...profile,
+    label,
+    type: profile.type || (Array.isArray(profile.phases) ? 'pro' : profile.type),
+    description: typeof profile.description === 'string' ? profile.description : '',
+  };
+}
+
+// Human-readable missing fields for a rejected import file.
+export function profileImportIssues(input) {
+  let data;
+  try {
+    data = JSON.parse(input);
+  } catch {
+    return '文件不是有效的 JSON（也不是可识别的 TCL 方案）';
+  }
+  const items = Array.isArray(data) ? data : [data];
+  const issues = [];
+  items.forEach((item, i) => {
+    if (!item || typeof item !== 'object') {
+      issues.push(`第 ${i + 1} 条不是方案对象`);
+      return;
+    }
+    const missing = [];
+    if (!item.label && !item.name) missing.push('label（方案名，或 name）');
+    if (!Array.isArray(item.phases) && !Array.isArray(item.stages)) missing.push('phases（阶段数组）');
+    if (missing.length) issues.push(`第 ${i + 1} 条缺 ${missing.join('、')}`);
+  });
+  return issues.length ? issues.join('；') : '方案字段不完整';
+}
+
 export function parseProfile(input) {
   try {
     let profiles = JSON.parse(input);
@@ -7,7 +48,7 @@ export function parseProfile(input) {
       profiles = convertJsonProfile(profiles);
       profiles = [profiles];
     }
-    return profiles;
+    return profiles.map(normalizeImportedProfile);
   } catch {
     const result = TclConverter.toGaggiMate(input);
     if (result.ok) {

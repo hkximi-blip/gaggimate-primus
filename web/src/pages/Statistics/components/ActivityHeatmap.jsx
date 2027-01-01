@@ -274,23 +274,23 @@ export function ActivityHeatmap({ trends }) {
       </div>
 
       <div className='mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs'>
-        <span className='opacity-60'>
+        <span className='opacity-70'>
           <Trans>
             Daily average: <span className='text-base-content font-bold'>{dailyAvg} shots</span>
           </Trans>
         </span>
-        <span className='opacity-60'>
+        <span className='opacity-70'>
           <Trans>
             Days active: <span className='text-base-content font-bold'>{daysWithShots}</span>
           </Trans>
         </span>
-        <span className='opacity-60'>
+        <span className='opacity-70'>
           <Trans>Longest streak:</Trans>{' '}
           <span className='text-base-content font-bold'>
             <Plural value={data.stats.longestStreak} one='# day' other='# days' />
           </span>
         </span>
-        <span className='opacity-60'>
+        <span className='opacity-70'>
           <Trans>Current streak:</Trans>{' '}
           <span className='text-base-content font-bold'>
             <Plural value={data.stats.currentStreak} one='# day' other='# days' />
@@ -311,7 +311,7 @@ export function ActivityHeatmap({ trends }) {
           <div className='font-semibold'>
             <Plural value={tooltip.cell.count} one='# shot' other='# shots' />
           </div>
-          <div className='opacity-60'>
+          <div className='opacity-70'>
             {formatDateLocal(tooltip.cell.dayMs, TOOLTIP_DATE_OPTIONS)}
           </div>
         </div>
