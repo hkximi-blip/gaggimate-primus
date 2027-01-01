@@ -11,6 +11,7 @@
 // browser calls are likely blocked there — the UI says so.
 
 import { safeStorage } from '../utils/safeStorage.js';
+import { perfAiHint } from '../utils/perfStore.js';
 import { decodeImageFile, IMAGE_DECODE_ERROR } from '../utils/decodeImage.js';
 export const AI_STORAGE_KEY = 'gaggimate.ai.v1';
 export const AI_USAGE_KEY = 'gaggimate.aiUsage.v1';
@@ -729,7 +730,7 @@ export async function aiGenerateProfileSpec(beanInfo, settings = loadAiSettings(
     {
       role: 'system',
       content:
-        '你是意式萃取曲线设计师。只输出一个 JSON 对象，不要解释。字段：label 曲线名、temperature 水温°C(88-96)、doseGrams 粉量(16-20)、targetWeight 目标液重g(30-45)、rationale 一句理由、phases 阶段数组(2-5个)，每阶段 {name, phase:"preinfusion"|"brew", duration 秒, pressure bar(预浸1-4/主萃6-9.5，绝不超过10), flow ml/s上限0-4}。总时长25-40s，含预浸与降压收尾。结合豆子产地/处理/烘焙度/风味/养豆天数。',
+        '你是意式萃取曲线设计师。只输出一个 JSON 对象，不要解释。字段：label 曲线名、temperature 水温°C(88-96)、doseGrams 粉量(16-20)、targetWeight 目标液重g(30-45)、rationale 一句理由、phases 阶段数组(2-5个)，每阶段 {name, phase:"preinfusion"|"brew", duration 秒, pressure bar(预浸1-4/主萃6-9.5，绝不超过10), flow ml/s上限0-4}。总时长25-40s，含预浸与降压收尾。结合豆子产地/处理/烘焙度/风味/养豆天数。' + perfAiHint(),
     },
     { role: 'user', content: `豆子：${JSON.stringify(beanInfo)}` },
   ], { feature: 'profile-generate' });

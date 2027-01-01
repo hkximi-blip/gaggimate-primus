@@ -4,6 +4,7 @@
 // id (new profile, never overwrites, never auto-selects/brews).
 
 import { truncateUtf8Bytes } from '../ProfileEdit/profileValidation.js';
+import { perfPressureCap } from '../../utils/perfStore.js';
 
 const SPEC_KEYS = ['label', 'temperature', 'doseGrams', 'targetWeight', 'phases', 'rationale'];
 const PHASE_KEYS = ['name', 'phase', 'duration', 'pressure', 'flow'];
@@ -63,7 +64,7 @@ export function validateProfileSpec(spec) {
       name: truncateUtf8Bytes(typeof phase.name === 'string' && phase.name.trim() ? phase.name.trim() : phase.phase === 'preinfusion' ? '预浸' : '主萃'),
       phase: phase.phase,
       duration,
-      pressure: numIn(phase.pressure, 0, 12, `第 ${i + 1} 阶段压力`),
+      pressure: numIn(phase.pressure, 0, perfPressureCap() ?? 12, `第 ${i + 1} 阶段压力`),
       flow: phase.flow == null ? 0 : numIn(phase.flow, 0, 6, `第 ${i + 1} 阶段流量`),
     };
   });

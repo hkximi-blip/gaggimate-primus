@@ -9,6 +9,8 @@
 // fields are therefore coerced to real numbers in the normalized copy
 // that actually gets saved.
 
+import { perfPressureCap } from '../../utils/perfStore.js';
+
 export const PROFILE_LIMITS = {
   temperature: { min: 20, max: 110, label: '温度', unit: '°C' },
   phaseTemperature: { min: 20, max: 110, label: '阶段温度', unit: '°C' },
@@ -116,6 +118,10 @@ export function validateProfile(profile) {
         { ...PROFILE_LIMITS.flow, label: flowRequired ? '目标流速' : '流速上限' },
         { allowHold: true },
       );
+      const cap = perfPressureCap();
+      if (cap && Number.isFinite(nextPump.pressure) && nextPump.pressure > cap) {
+        errors.push({ phaseIndex: index, field: 'pressure', message: `阶段 ${index + 1}：压力 ${nextPump.pressure}bar 超过本机实测上限 ${cap}bar（性能测试）` });
+      }
       if (pressureRequired && Number.isFinite(nextPump.pressure) && nextPump.pressure === 0) {
         errors.push({ phaseIndex: index, field: 'pressure', message: `阶段 ${index + 1}：压力模式目标压力不能为 0bar` });
       }

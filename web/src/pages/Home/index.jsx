@@ -10,6 +10,7 @@ import {
 } from 'chart.js';
 import 'chartjs-adapter-dayjs-4/dist/chartjs-adapter-dayjs-4.esm';
 import { BrewConfirmHost } from './BrewConfirmHost.jsx';
+import { perfSummary } from '../../utils/perfStore.js';
 import { useDashboardState } from './useDashboardState.js';
 import { useProfileList } from '../../services/hooks.js';
 import { FavoriteProfilesCard } from './cards/FavoriteProfilesCard.jsx';
@@ -83,7 +84,10 @@ export function Home() {
             <StartPanel ds={ds} profile={profile} />
           </div>
         </div>
-        <div className='flex shrink-0 justify-end'>
+        <div className='flex shrink-0 items-center justify-between gap-2'>
+          <a href='/settings/connection' className='link text-base-content/70 min-w-0 truncate text-sm'>
+            机器能力：{perfSummary() || '未做性能测试'}
+          </a>
           <button
             type='button'
             className='btn btn-ghost btn-sm min-h-11 rounded-full'
