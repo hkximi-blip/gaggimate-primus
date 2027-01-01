@@ -27,7 +27,9 @@
     "ios:ipa": "npm run cap:sync && CAP_SKIP_WEB_BUILD=1 scripts/build-ios-ipa.sh",
     "ios:testflight": "npm run cap:sync && CAP_SKIP_WEB_BUILD=1 scripts/upload-ios-testflight.sh",
     "android:bundle": "cd android && ./gradlew bundleRelease",
-    "android:apk": "cd android && ./gradlew assembleRelease"
+    "android:apk": "cd android && ./gradlew assembleRelease",
+    "test": "node --test test/*.test.js",
+    "test:logic": "node --test test/profile-safety.test.js test/water-level.test.js test/wakeup-schedule.test.js test/scale-history.test.js test/api-service-reconnect.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",

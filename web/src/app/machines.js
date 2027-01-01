@@ -2,6 +2,7 @@ import { computed, signal } from '@preact/signals';
 import { t } from '@lingui/core/macro';
 import { isApp } from './platform.js';
 import { safeStorage } from '../utils/safeStorage.js';
+import { resolveMachineKey } from '../utils/machineIdentity.js';
 
 // Saved machines for the native app; the web UI served by a machine always talks to its own origin.
 const STORAGE_KEY = 'gaggimate.machines';
@@ -211,6 +212,16 @@ export async function disconnectMachine() {
 export function machineSocketUrl() {
   const host = activeMachine.value?.host;
   return host ? `ws://${host}/ws` : null;
+}
+
+// Stable identity of the machine the UI is currently talking to; null when it
+// cannot be established (callers must then avoid machine-bound assumptions).
+export function currentMachineKey() {
+  return resolveMachineKey({
+    activeMachine: activeMachine.value,
+    locationHost: typeof window !== 'undefined' ? window.location?.host : null,
+    isApp,
+  });
 }
 
 // Routes same-origin "/api/..." requests (fetch and form actions) to the active machine in the app.
