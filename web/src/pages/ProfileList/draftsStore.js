@@ -27,15 +27,32 @@ export function stripMachineFields(profile) {
   };
 }
 
+function validProfileId(id) {
+  return (typeof id === 'string' && id.trim() !== '') || (typeof id === 'number' && Number.isFinite(id));
+}
+
+function validMachineKey(key) {
+  return typeof key === 'string' && key.trim() !== '';
+}
+
 function sanitizeDraft(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const profile = stripMachineFields(raw.profile);
   if (!profile) return null;
-  return {
+  const draft = {
     draftId: typeof raw.draftId === 'string' && raw.draftId ? raw.draftId : newDraftId(),
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
     profile,
   };
+  // Marks a draft whose machine save already succeeded but whose local cleanup
+  // failed: syncing again retries the cleanup instead of saving a duplicate.
+  if (validProfileId(raw.savedProfileId)) {
+    draft.savedProfileId = raw.savedProfileId;
+    // The marker is only trustworthy together with the machine it was saved
+    // to; a marker without a machine key stays "unknown identity".
+    if (validMachineKey(raw.savedMachineKey)) draft.savedMachineKey = raw.savedMachineKey;
+  }
+  return draft;
 }
 
 export function loadDrafts() {
@@ -85,6 +102,26 @@ export function removeDraft(draftId) {
   // Only clear the local-current pointer once the deletion stuck.
   if (ok && loadLocalCurrentDraftId() === draftId) setLocalCurrentDraft(null);
   return { drafts, ok };
+}
+
+// Records on a draft that its machine save already succeeded (the local
+// cleanup failed). The next sync then only retries the cleanup instead of
+// sending req:profiles:save again and creating a duplicate machine profile.
+export function setDraftSavedProfileId(draftId, profileId, machineKey) {
+  if (!validProfileId(profileId)) return { drafts: loadDrafts(), ok: false };
+  const key = validMachineKey(machineKey) ? machineKey : undefined;
+  const drafts = loadDrafts().map(d =>
+    d.draftId === draftId ? { ...d, savedProfileId: profileId, savedMachineKey: key } : d,
+  );
+  const ok =
+    saveDrafts(drafts) &&
+    loadDrafts().some(
+      d =>
+        d.draftId === draftId &&
+        d.savedProfileId === profileId &&
+        d.savedMachineKey === key,
+    );
+  return { drafts: ok ? drafts : loadDrafts(), ok };
 }
 
 export function findDraft(draftId) {

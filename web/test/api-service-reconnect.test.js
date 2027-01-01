@@ -8,8 +8,16 @@ const stubs = {
   '/app/platform.js': "export const isApp = false; export const nativePlatform = () => 'web';",
   '/app/machines.js': 'export const machineSocketUrl = () => null;',
 };
+// The service only needs createContext/signal for these tests; stubbing them
+// keeps this suite runnable without node_modules (npm run test:logic).
+const exactStubs = {
+  preact: 'export const createContext = () => ({ Provider: ({ children }) => children });',
+  '@preact/signals': 'export const signal = initial => ({ value: initial });',
+};
 registerHooks({
   resolve(specifier, context, next) {
+    if (Object.prototype.hasOwnProperty.call(exactStubs, specifier))
+      return { url: `data:text/javascript,${encodeURIComponent(exactStubs[specifier])}`, shortCircuit: true };
     const stub = Object.keys(stubs).find(suffix => specifier.endsWith(suffix));
     if (stub)
       return { url: `data:text/javascript,${encodeURIComponent(stubs[stub])}`, shortCircuit: true };
@@ -73,9 +81,16 @@ test('a close queued before a background suspend does not start a reconnect loop
 test('a replaced socket closing late leaves the new connection alone', () => {
   api.connect();
   sockets()[0].fire('open');
+  sockets()[0].fire('message', { data: JSON.stringify({ tp: 'evt:status', cp: true }) });
+  assert.equal(api.state.value.capabilities.pressure, true);
+
   api.connect();
+  assert.equal(api.state.value.capabilities.pressure, undefined, 'replacing the socket drops old capabilities');
   sockets()[1].fire('open');
+  assert.equal(api.state.value.capabilities.pressure, undefined);
   sockets()[0].fire('close');
+  sockets()[0].fire('message', { data: JSON.stringify({ tp: 'evt:status', cp: true }) });
+  assert.equal(api.state.value.capabilities.pressure, undefined, 'stale socket frame cannot re-confirm');
 
   assert.equal(connected(), true);
   mock.timers.tick(60_000);
@@ -117,4 +132,67 @@ test('close() marks the machine disconnected and schedules nothing', () => {
   assert.equal(connected(), false);
   mock.timers.tick(60_000);
   assert.equal(sockets().length, 1);
+});
+
+test('capabilities are cleared on disconnect and only re-confirmed by the new connection', () => {
+  api.connect();
+  sockets()[0].fire('open');
+  sockets()[0].fire('message', { data: JSON.stringify({ tp: 'evt:status', cp: true }) });
+  assert.equal(api.state.value.capabilities.pressure, true);
+
+  // Disconnect: the old pressure:true must not survive the link going down.
+  sockets()[0].fire('close');
+  assert.equal(api.state.value.capabilities.pressure, undefined);
+
+  // Reconnect: connected again, but capabilities stay unknown until this
+  // socket's own status frame confirms them (no stale capability leak).
+  mock.timers.tick(1000);
+  sockets()[1].fire('open');
+  assert.equal(connected(), true);
+  assert.equal(api.state.value.capabilities.pressure, undefined);
+
+  // A status frame without cp keeps pressure unknown (closed-loop writes stay blocked).
+  sockets()[1].fire('message', { data: JSON.stringify({ tp: 'evt:status', ct: 90 }) });
+  assert.equal(api.state.value.capabilities.pressure, undefined);
+
+  // A late frame from the replaced socket is ignored too.
+  sockets()[0].fire('message', { data: JSON.stringify({ tp: 'evt:status', cp: true }) });
+  assert.equal(api.state.value.capabilities.pressure, undefined);
+
+  // Only the current connection's explicit report confirms support again.
+  sockets()[1].fire('message', { data: JSON.stringify({ tp: 'evt:status', cp: true }) });
+  assert.equal(api.state.value.capabilities.pressure, true);
+
+  // Explicit "no pressure" also comes only from the current status frame.
+  sockets()[1].fire('message', { data: JSON.stringify({ tp: 'evt:status', cp: false }) });
+  assert.equal(api.state.value.capabilities.pressure, false);
+});
+
+test('a brand-new state reports no guessed capabilities', () => {
+  assert.deepEqual(createMachineState().value.capabilities, {});
+});
+
+test('connectionToken changes on every socket replacement, open, close and reconnect', () => {
+  const t0 = api.connectionToken();
+  api.connect();
+  const t1 = api.connectionToken();
+  assert.ok(t1 > t0, 'starting a socket changes the token');
+  sockets()[0].fire('open');
+  const t2 = api.connectionToken();
+  assert.ok(t2 > t1, 'opening changes the token');
+
+  api.connect();
+  const t3 = api.connectionToken();
+  assert.ok(t3 > t2, 'replacing the socket changes the token');
+  sockets()[1].fire('open');
+  const t4 = api.connectionToken();
+  assert.ok(t4 > t3, 'opening the replacement changes the token');
+
+  sockets()[1].fire('close');
+  const t5 = api.connectionToken();
+  assert.ok(t5 > t4, 'disconnecting changes the token');
+
+  mock.timers.tick(1000);
+  const t6 = api.connectionToken();
+  assert.ok(t6 > t5, 'reconnecting changes the token');
 });

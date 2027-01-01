@@ -19,6 +19,9 @@ export default class ApiService {
   maxReconnectDelay = 30000; // Maximum delay of 30 seconds
   baseReconnectDelay = 1000; // Start with 1 second delay
   reconnectTimeout = null;
+  // Monotonic link generation: changes on every socket replacement, close and
+  // (re)open. Async flows capture it and re-check before acting on a connection.
+  connectionEpoch = 0;
 
   // socketUrl/state let extra instances watch other machines without touching the dashboard's state.
   constructor({ socketUrl = null, state = machine } = {}) {
@@ -69,19 +72,34 @@ export default class ApiService {
     }
   }
 
+  connectionToken() {
+    return this.connectionEpoch;
+  }
+
   // Detaches before closing so the old socket's close event counts as stale.
   _dropSocket() {
     const socket = this.socket;
     this.socket = null;
+    this.connectionEpoch += 1;
     socket?.close();
+    // Any capability reported by the replaced socket is stale for the next link.
+    if (this.state?.value && Object.keys(this.state.value.capabilities ?? {}).length) {
+      this.state.value = { ...this.state.value, capabilities: {} };
+    }
   }
 
   _onOpen() {
     console.log('WebSocket connected successfully');
     this.reconnectAttempts = 0;
+    this.connectionEpoch += 1;
     this.state.value = {
       ...this.state.value,
       connected: true,
+      // A new connection starts with every capability UNKNOWN. Only a status
+      // frame received on THIS socket may confirm them again; capabilities from
+      // the previous connection (e.g. pressure:true) must never leak across a
+      // reconnect window and let a closed-loop write through.
+      capabilities: {},
     };
   }
 
@@ -92,9 +110,13 @@ export default class ApiService {
   }
 
   _markDisconnected() {
+    this.connectionEpoch += 1;
     this.state.value = {
       ...this.state.value,
       connected: false,
+      // Drop the old connection's capabilities: until the next connection's
+      // first status frame they are unknown, not "supported".
+      capabilities: {},
       // scan:complete can't arrive on a dead socket, so don't leave the spinner latched.
       scale: { ...this.state.value.scale, scanning: false },
     };
@@ -342,14 +364,9 @@ export const createMachineState = () =>
       warnings: [],
       system: null,
     },
-    capabilities: {
-      pressure: false,
-      dimming: false,
-      dualBoiler: false,
-      hardwareScale: false,
-      sdCard: false,
-      headless: false,
-    },
+    // Empty = unknown: capabilities are confirmed only by a status frame from
+    // the currently connected machine (never guessed as "unsupported"/"supported").
+    capabilities: {},
     // BLE scale lifecycle from evt:scale:* (GM-257).
     scale: {
       scanning: false,

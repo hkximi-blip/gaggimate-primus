@@ -22,11 +22,14 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import {
   findDraft,
   removeDraft,
+  setDraftSavedProfileId,
   stripMachineFields,
   upsertDraft,
 } from '../ProfileList/draftsStore.js';
 import { downloadJson } from '../../utils/download.js';
 import { validateProfile, validationSummary } from './profileValidation.js';
+import { requestMachineProfileSave, syncDraftToMachineProfile } from '../../utils/profileWriteGate.js';
+import { currentMachineKey } from '../../app/machines.js';
 
 Chart.register(
   LineController,
@@ -154,28 +157,40 @@ export function ProfileEdit() {
   const onSave = useCallback(
     async rawProfile => {
       setSaveError('');
-      const { ok, errors, profile } = validateProfile(rawProfile);
-      if (!ok) {
-        setSaveError(`保存已拦截：${validationSummary(errors)}`);
-        setFocusPhase(errors.find(e => e.phaseIndex !== null)?.phaseIndex ?? null);
-        return;
-      }
-      // Drafts and offline creation save locally; only a connected
-      // machine profile writes straight to the machine.
-      if (isDraft || !connected.value) {
+      const offline = isDraft || !connected.value;
+      if (offline) {
+        // Offline/draft save: hard structure/range checks only. Machine
+        // capability is unknown and is checked again when syncing.
+        const { ok, errors, profile } = validateProfile(rawProfile);
+        if (!ok) {
+          setSaveError(`保存已拦截：${validationSummary(errors)}`);
+          setFocusPhase(errors.find(e => e.phaseIndex !== null)?.phaseIndex ?? null);
+          return;
+        }
         saveAsDraft(profile);
         return;
       }
-      if (!machine.value.capabilities.pressure && (profile.phases||[]).some(ph=>ph.pump&&typeof ph.pump==='object')) { setSaveError('这台机器不支持压力/流速控制，方案含压力/流速阶段，不能保存到机器；可存本地草稿。'); return; }
       setSaving(true);
       try {
-        const response = await apiService.request({ tp: 'req:profiles:save', profile });
-        if (response?.error) {
-          setSaveError('机器拒绝保存该方案，内容还留在页面上，可存本地草稿。');
+        // Machine edit: shared gate + request (keeps the profile id).
+        const result = await requestMachineProfileSave({
+          profile: rawProfile,
+          capabilities: machine.value.capabilities,
+          connected: connected.value,
+          request: (...args) => apiService.request(...args),
+          mode: 'edit',
+        });
+        if (!result.ok) {
           setSaving(false);
+          setSaveError(
+            result.blocked
+              ? `保存已拦截：${result.error}`
+              : `保存到机器失败：${result.error}。内容还留在页面上，可存本地草稿。`,
+          );
+          setFocusPhase(result.errors.find(e => e.phaseIndex !== null)?.phaseIndex ?? null);
           return;
         }
-        setData(response.profile);
+        setData(result.response.profile);
         await invalidateProfiles();
         setSaving(false);
         location.route('/profiles');
@@ -188,22 +203,88 @@ export function ProfileEdit() {
   );
   const syncDraftToMachine = useCallback(async () => {
     if (!data || !connected.value) return;
-    const checked = validateProfile(data);
-    if (!checked.ok) {
-      setSaveError(`同步已拦截：${validationSummary(checked.errors)}`);
-      setFocusPhase(checked.errors.find(e => e.phaseIndex !== null)?.phaseIndex ?? null);
-      return;
-    }
-    if (!machine.value.capabilities.pressure && (data.phases||[]).some(ph=>ph.pump&&typeof ph.pump==='object')) { setSaveError('这台机器不支持压力/流速控制，草稿含压力/流速阶段，不能同步；草稿保留。'); return; }
     setSaving(true);
     setSaveError('');
     try {
-      const response = await apiService.request({
-        tp: 'req:profiles:save',
-        profile: stripMachineFields(checked.profile),
-      });
-      if (response?.error) throw new Error('机器拒绝保存该方案。');
-      if (isDraft) removeDraft(params.id);
+      // Shared gate + request: validates with current connection/capabilities,
+      // sends the stripped new-profile payload, and only drops the draft after
+      // a confirmed save. A cleanup failure after a confirmed save is reported
+      // and marked so another sync retries the cleanup, not a duplicate save.
+      const machineKey = currentMachineKey();
+      const connectionToken =
+        typeof apiService.connectionToken === 'function' ? apiService.connectionToken() : null;
+      const isSameTarget = () =>
+        currentMachineKey() === machineKey &&
+        (typeof apiService.connectionToken === 'function'
+          ? apiService.connectionToken() === connectionToken
+          : true);
+      let result;
+      if (isDraft) {
+        const stored = findDraft(params.id);
+        // Only reuse the "already saved" marker while the page content still
+        // equals the stored draft; unsaved edits need a real save.
+        const unchanged =
+          stored &&
+          JSON.stringify(stored.profile) === JSON.stringify(stripMachineFields(data));
+        result = await syncDraftToMachineProfile({
+          draft: {
+            draftId: params.id,
+            profile: data,
+            savedProfileId: unchanged ? stored.savedProfileId : undefined,
+            savedMachineKey: unchanged ? stored.savedMachineKey : undefined,
+          },
+          connected: connected.value,
+          capabilities: machine.value.capabilities,
+          request: (...args) => apiService.request(...args),
+          removeDraft: draftId => removeDraft(draftId),
+          markSynced: (draftId, profileId, key) =>
+            setDraftSavedProfileId(draftId, profileId, key),
+          machineKey,
+          isSameTarget,
+          verifySavedProfile: async profileId => {
+            const response = await apiService.request({ tp: 'req:profiles:list', minimal: true });
+            if (response?.error) throw new Error(response.error);
+            return (
+              Array.isArray(response?.profiles) &&
+              response.profiles.some(p => p?.id === profileId)
+            );
+          },
+        });
+      } else {
+        result = await requestMachineProfileSave({
+          profile: data,
+          capabilities: machine.value.capabilities,
+          connected: connected.value,
+          request: (...args) => apiService.request(...args),
+          mode: 'new',
+        });
+      }
+      if (!result.ok) {
+        setSaveError(
+          result.needsReview
+            ? `${result.reason === 'connection-changed' ? '同步中断' : '同步未执行'}：${result.error}`
+            : result.blocked
+              ? `同步已拦截：${result.error}`
+              : `同步到机器失败：${result.error}。草稿保留，可重试。`,
+        );
+        setFocusPhase(result.errors.find(e => e.phaseIndex !== null)?.phaseIndex ?? null);
+        return;
+      }
+      if (!isDraft && !isSameTarget()) {
+        setSaveError('保存返回时机器或连接已变化，方案可能已保存到原机器；内容保留在页面上，请先确认，不会自动设为当前。');
+        await invalidateProfiles();
+        return;
+      }
+      if (result.cleanupFailed) {
+        const marked = result.alreadySynced || result.markedSynced;
+        setSaveError(
+          marked
+            ? '已同步到机器，但本地草稿清理失败，草稿仍在本地并已标记；再次同步只会重试清理，不会重复保存。'
+            : '已同步到机器，但本地草稿清理失败，请手动删除该草稿；不要再点同步，以免在机器上重复保存。',
+        );
+        await invalidateProfiles();
+        return;
+      }
       await invalidateProfiles();
       location.route('/profiles');
     } catch (error) {

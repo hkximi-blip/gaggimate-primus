@@ -23,7 +23,7 @@ import { ApiServiceContext, machine } from '../../services/ApiService.js';
 import { computed } from '@preact/signals';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Spinner } from '../../components/Spinner.jsx';
-import { parseProfile, profileImportIssues } from './utils.js';
+import { ensureProfileType, parseProfile, profileImportIssues } from './utils.js';
 import { Markdown } from '../../components/Markdown.jsx';
 import { downloadJson } from '../../utils/download.js';
 import { exportProfileImage, importProfileImage } from '../../utils/profileImage.js';
@@ -68,9 +68,17 @@ import {
 import { localProfileSpec, specToProfile, validateProfileSpec } from './aiProfile.js';
 import { validateProfile, validationSummary } from '../ProfileEdit/profileValidation.js';
 import {
+  prepareNewMachineProfileWrite,
+  requestMachineProfileSave,
+  requestMachineProfileSelect,
+  syncDraftToMachineProfile,
+} from '../../utils/profileWriteGate.js';
+import { currentMachineKey } from '../../app/machines.js';
+import {
   loadDrafts,
   loadLocalCurrentDraftId,
   removeDraft,
+  setDraftSavedProfileId,
   setLocalCurrentDraft,
   stripMachineFields,
   upsertDraft,
@@ -1434,6 +1442,7 @@ export function ProfileList() {
   const [aiCurveOpen, setAiCurveOpen] = useState(false);
   const [drafts, setDrafts] = useState(loadDrafts);
   const [draftMessage, setDraftMessage] = useState(null); // {type:'success'|'error', text}
+  const [listMessage, setListMessage] = useState(null); // copy/list action error (string)
   const [syncingDraftId, setSyncingDraftId] = useState(null);
   const [currentDraftId, setCurrentDraftId] = useState(loadLocalCurrentDraftId);
   const connected = machineConnected.value;
@@ -1811,15 +1820,22 @@ export function ProfileList() {
       pendingSelectionRef.current = id;
       return withPending(id, 'select', async () => {
         try {
-          await apiService.request({ tp: 'req:profiles:select', id });
-        } catch {
-          // Timeout or closed socket: the checkbox simply stays where it was.
+          const selected = await requestMachineProfileSelect({
+            id,
+            request: (...args) => apiService.request(...args),
+          });
+          if (!selected.ok) {
+            // Firmware reports refusals in response.error: resync instead of
+            // leaving the list looking like the switch succeeded.
+            await invalidateProfiles();
+            setListMessage(`切换方案失败：${selected.error}`);
+          }
         } finally {
           if (pendingSelectionRef.current === id) pendingSelectionRef.current = null;
         }
       });
     },
-    [apiService, withPending],
+    [apiService, withPending, invalidateProfiles, setListMessage],
   );
 
   const setFavorite = useCallback(
@@ -1857,17 +1873,30 @@ export function ProfileList() {
   const onDuplicate = useCallback(
     id =>
       withPending(id, 'duplicate', async () => {
+        setListMessage(null);
         const original = profilesRef.current.find(p => p.id === id);
         if (original) {
-          const copy = { ...original };
+          // Legacy machine profiles may lack `type`; default it like imports
+          // (pro when phases exist) so a copy doesn't hard-fail on that.
+          const copy = { ...ensureProfileType({ ...original }) };
           delete copy.id;
           delete copy.selected;
           delete copy.favorite;
           copy.label = `${original.label} Copy`;
-          try {
-            await apiService.request({ tp: 'req:profiles:save', profile: copy });
-          } catch {
-            // Resynced below.
+          // Same hard gate + request helper as every other machine write:
+          // copy is a new profile (no id), and failures are surfaced instead
+          // of being silently swallowed.
+          const result = await requestMachineProfileSave({
+            profile: copy,
+            capabilities: machine.value.capabilities,
+            connected: machine.value.connected,
+            request: (...args) => apiService.request(...args),
+            mode: 'new',
+          });
+          if (!result.ok) {
+            setListMessage(
+              `复制「${original.label}」失败：${result.error}${result.blocked ? '' : '，请重试。'}`,
+            );
           }
         }
         await invalidateProfiles();
@@ -1928,47 +1957,108 @@ export function ProfileList() {
         setDraftMessage({ type: 'error', text: '未连接咖啡机，草稿先留在本地，连接后再同步。' });
         return;
       }
-      // Risky drafts may be stored locally, but syncing to the
-      // machine re-runs feasibility: no bypass via the draft path.
-      const feasibility = validateProfileLocally(draft.profile);
-      if (feasibility.verdictLevel === 'risk') {
-        setDraftMessage({
-          type: 'error',
-          text: `「${draft.profile.label}」本地可行性风险高，不能同步到机器：${feasibility.issues.filter(i => i.level === 'risk').map(i => i.title).join('；')}。编辑改好后再同步。`,
-        });
-        return;
-      }
-      if (!machine.value.capabilities.pressure && (draft.profile.phases||[]).some(ph=>ph.pump&&typeof ph.pump==='object')) { setDraftMessage({type:'error',text:`「${draft.profile.label}」含压力/流速阶段，这台机器不支持，不能同步；草稿保留。`}); return; }
       setSyncingDraftId(draft.draftId);
       setDraftMessage(null);
       try {
-        const response = await apiService.request({
-          tp: 'req:profiles:save',
-          profile: stripMachineFields(draft.profile),
-        });
-        if (response?.error) throw new Error('机器拒绝保存该方案。');
+        // Capture BEFORE the helper: removing the draft also clears the
+        // local-current pointer, so reading it afterwards lost the "local
+        // current draft becomes machine current" semantics.
         const wasLocalCurrent = loadLocalCurrentDraftId() === draft.draftId;
-        setDrafts(removeDraft(draft.draftId).drafts);
+        const machineKey = currentMachineKey();
+        const connectionToken =
+          typeof apiService.connectionToken === 'function' ? apiService.connectionToken() : null;
+        // Machine + link generation captured at sync start; the helper and the
+        // select step both re-check it so a machine switch or reconnect while a
+        // request is in flight can never clean/select on the new target.
+        const isSameTarget = () =>
+          currentMachineKey() === machineKey &&
+          (typeof apiService.connectionToken === 'function'
+            ? apiService.connectionToken() === connectionToken
+            : true);
+        // Shared gate + request helper: validates with the live connection and
+        // capabilities at send time, sends the stripped payload, and removes
+        // the draft ONLY after a confirmed save (failure keeps it and never
+        // says success). Taste feasibility stays advice and never blocks sync.
+        const result = await syncDraftToMachineProfile({
+          draft,
+          connected: machineConnected.value,
+          capabilities: machine.value.capabilities,
+          request: (...args) => apiService.request(...args),
+          removeDraft: draftId => removeDraft(draftId),
+          markSynced: (draftId, profileId, key) =>
+            setDraftSavedProfileId(draftId, profileId, key),
+          machineKey,
+          isSameTarget,
+          // A saved marker is only trusted when this machine still has that
+          // profile (list is read on the live connection; ids are per machine).
+          verifySavedProfile: async profileId => {
+            const response = await apiService.request({ tp: 'req:profiles:list', minimal: true });
+            if (response?.error) throw new Error(response.error);
+            return (
+              Array.isArray(response?.profiles) &&
+              response.profiles.some(p => p?.id === profileId)
+            );
+          },
+        });
+        const label = draft.profile?.label || '未命名';
+        if (!result.ok) {
+          setDraftMessage({
+            type: 'error',
+            text: result.needsReview
+              ? `「${label}」${result.error}`
+              : result.blocked
+                ? `「${label}」不能同步到机器：${result.error}。草稿保留，编辑改好后再同步。`
+                : `同步失败：${result.error}草稿保留，可重试。`,
+          });
+          return;
+        }
+        const response = result.response;
+        setDrafts(loadDrafts());
         setCurrentDraftId(loadLocalCurrentDraftId());
-        // A locally-current draft becomes the machine's real
-        // current profile right after syncing.
+        const marked = result.alreadySynced || result.markedSynced || Boolean(draft.savedProfileId);
+        const cleanupNote = !result.cleanupFailed
+          ? ''
+          : marked
+            ? ' 本地草稿清理失败，草稿仍在本地并已标记；再次同步只会重试清理，不会重复保存。'
+            : ' 本地草稿清理失败，请手动删除该草稿；不要再点同步，以免在机器上重复保存。';
+        // A locally-current draft becomes the machine's real current profile
+        // right after its confirmed save.
         if (wasLocalCurrent && response?.profile?.id) {
-          try {
-            await apiService.request({ tp: 'req:profiles:select', id: response.profile.id });
-            setDraftMessage({
-              type: 'success',
-              text: `「${draft.profile.label}」已同步并设为机器当前方案，首页仪表盘已切换。`,
-            });
-          } catch {
+          // Final guard right before select: re-check the machine/link captured
+          // at sync start, otherwise do not send select to the new machine.
+          if (!isSameTarget()) {
             setDraftMessage({
               type: 'error',
-              text: `「${draft.profile.label}」已同步到机器，但设为当前失败，请在方案详情点「使用此方案」。`,
+              text: `「${label}」已同步到机器，但同步期间切换了机器或连接已变化，未设为当前方案。请在原机器的方案详情确认当前方案。${cleanupNote}`,
             });
+          } else {
+            const selected = await requestMachineProfileSelect({
+              id: response.profile.id,
+              request: (...args) => apiService.request(...args),
+            });
+            if (selected.ok) {
+              setDraftMessage({
+                type: result.cleanupFailed ? 'error' : 'success',
+                text: `「${label}」已同步并设为机器当前方案，首页仪表盘已切换。${cleanupNote}`,
+              });
+            } else {
+              setDraftMessage({
+                type: 'error',
+                text: `「${label}」已同步到机器，但${selected.error}，请在方案详情点「使用此方案」。${cleanupNote}`,
+              });
+            }
           }
         } else if (wasLocalCurrent) {
           setDraftMessage({
             type: 'error',
-            text: `「${draft.profile.label}」已同步到机器，但机器没返回方案编号，请在方案详情点「使用此方案」设为当前。`,
+            text: `「${label}」已同步到机器，但机器没返回方案编号，请在方案详情点「使用此方案」设为当前。${cleanupNote}`,
+          });
+        } else {
+          setDraftMessage({
+            type: result.cleanupFailed ? 'error' : 'success',
+            text: result.cleanupFailed
+              ? `「${label}」已同步到机器。${cleanupNote}`
+              : `「${label}」已同步到机器。`,
           });
         }
         await invalidateProfiles();
@@ -2001,7 +2091,13 @@ export function ProfileList() {
         const valid = [];
         const rejected = [];
         parsed.forEach((profile, i) => {
-          const checked = validateProfile(profile);
+          // Screening only. Offline import stores a draft, so only hard
+          // structure/range checks apply (capability is re-checked at sync
+          // time). Online import re-validates each item right before its own
+          // request below (connection/capabilities can change mid-batch).
+          const checked = machineConnected.value
+            ? prepareNewMachineProfileWrite(profile, machine.value.capabilities)
+            : validateProfile(profile);
           if (checked.ok) valid.push({ ...checked.profile, image: profile?.image });
           else rejected.push(`第 ${i + 1} 条「${profile?.label || '未命名'}」：${validationSummary(checked.errors)}`);
         });
@@ -2025,23 +2121,26 @@ export function ProfileList() {
         let saved = 0;
         const saveErrors = [];
         for (const { image, ...raw } of valid) {
-          // Online import is a new profile: strip machine id/selected
-          // (never overwrite by imported id) and enforce pressure
-          // capability like draft sync / AI save.
-          let p = null;
+          let labelForError = raw?.label || '未命名';
           try {
-            p = stripMachineFields(raw);
-            if (!p) throw new Error('方案数据不完整');
-            if (!machine.value.capabilities.pressure && (p.phases||[]).some(ph=>ph.pump&&typeof ph.pump==='object')) throw new Error('这台机器不支持压力/流速控制，不能导入到机器');
-            const response = await apiService.request({ tp: 'req:profiles:save', profile: p });
-            if (response?.error) throw new Error('机器拒绝保存');
+            // Re-validate with the LIVE connection and capabilities right
+            // before this item's own request, and send the re-validated,
+            // stripped payload (never rely on the batch pre-screen alone).
+            const result = await requestMachineProfileSave({
+              profile: raw,
+              capabilities: machine.value.capabilities,
+              connected: machine.value.connected,
+              request: (...args) => apiService.request(...args),
+              mode: 'new',
+            });
+            if (!result.ok) throw new Error(result.error);
             saved++;
-            const id = response?.profile?.id;
+            const id = result.response?.profile?.id;
             if (image && id && machine.value.capabilities.sdCard) {
               await importProfileImage(id, image).catch(() => {});
             }
           } catch (error) {
-            saveErrors.push(`「${p?.label || raw.label || '未命名'}」${error?.message ?? '保存失败'}`);
+            saveErrors.push(`「${labelForError}」${error?.message ?? '保存失败'}`);
           }
         }
         await invalidateProfiles();
@@ -2086,9 +2185,16 @@ export function ProfileList() {
         if (!saveDraft(profile)) throw new Error('草稿保存到浏览器失败（存储已满或被禁用）。');
       }}
       onSave={async profile => {
-        if (!machine.value.capabilities.pressure && (profile.phases||[]).some(ph=>ph.pump&&typeof ph.pump==='object')) throw new Error('这台机器不支持压力/流速控制，不能保存到机器；可存本地草稿。');
-        const response = await apiService.request({ tp: 'req:profiles:save', profile });
-        if (response?.error) throw new Error('机器拒绝保存该方案。');
+        // Same shared gate + request helper; new profile only (no id), and the
+        // user has already explicitly clicked save (manual confirmation).
+        const result = await requestMachineProfileSave({
+          profile,
+          capabilities: machine.value.capabilities,
+          connected: machine.value.connected,
+          request: (...args) => apiService.request(...args),
+          mode: 'new',
+        });
+        if (!result.ok) throw new Error(result.error || '机器未连接或拒绝。');
         await invalidateProfiles();
       }}
     />
@@ -2438,6 +2544,11 @@ export function ProfileList() {
           分组保存到浏览器失败（存储已满或被禁用），刷新后会丢失。
         </p>
       )}
+      {listMessage && (
+        <p className='text-error px-1 text-sm' role='alert'>
+          {listMessage}
+        </p>
+      )}
       {aiModal}
       {manageGroupsOpen && (
         <GroupManagerModal
@@ -2513,12 +2624,22 @@ function AiCurveModal({ onClose, onSave, onSaveDraft, connected }) {
   const profile = state.spec ? specToProfile(state.spec) : null;
   const feasibility = profile ? validateProfileLocally(profile) : null;
 
-  // Feasibility risk only blocks saving to the machine. A local
-  // draft / JSON export is harmless and must always be saveable,
-  // otherwise a risky AI curve is silently un-saveable anywhere.
-  const feasibilityBlocked = feasibility?.verdictLevel === 'risk';
+  // Hard safety gate (structure / numeric ranges / measured pressure cap;
+  // machine capability is checked on save when connected). Taste feasibility
+  // "risk" is shown as advice only and never blocks saving a hard-safe curve.
+  const hardCheck = profile ? validateProfile(profile) : null;
+  const hardBlocked = !!hardCheck && !hardCheck.ok;
+  const feasibilityRisk = feasibility?.verdictLevel === 'risk';
   const saveDraftLocal = () => {
     if (!profile) return;
+    if (hardBlocked) {
+      setState(prev => ({
+        ...prev,
+        phase: 'done',
+        message: `参数未通过硬性安全校验，已拦截：${validationSummary(hardCheck.errors)}`,
+      }));
+      return;
+    }
     try {
       onSaveDraft(profile);
       onClose();
@@ -2531,7 +2652,7 @@ function AiCurveModal({ onClose, onSave, onSaveDraft, connected }) {
     downloadJson([stripMachineFields(profile)], `${profile.label || 'ai-profile'}.json`);
   };
   const save = async () => {
-    if (feasibilityBlocked || !connected) return;
+    if (hardBlocked || !connected) return;
     setState(prev => ({ ...prev, phase: 'saving', message: '' }));
     try {
       await onSave(profile);
@@ -2660,18 +2781,23 @@ function AiCurveModal({ onClose, onSave, onSaveDraft, connected }) {
                 </li>
               ))}
             </ul>
-            {feasibilityBlocked && (
+            {hardBlocked && (
               <p className='text-error mt-3 text-sm' role='alert'>
-                本地可行性风险高，不能保存到机器：
+                参数未通过硬性安全校验，不能保存：{validationSummary(hardCheck.errors)}。
+              </p>
+            )}
+            {feasibilityRisk && (
+              <p className='text-warning mt-3 text-sm' role='note'>
+                本地可行性提示（口味/萃取建议，不阻止保存）：
                 {feasibility.issues.filter(i => i.level === 'risk').map(i => i.title).join('；')}
-                。仍可存本地草稿或导出 JSON，改好再同步。
+                。可按建议调整，也可保存后实测验证。
               </p>
             )}
             <div className='bg-base-100 sticky bottom-0 -mx-5 mt-4 flex flex-wrap gap-2 px-5 pt-3 pb-1 lg:-mx-6 lg:px-6'>
               <button
                 type='button'
                 className='hoyi-pill-control v2-primary-btn min-h-12 flex-1 px-6 whitespace-nowrap'
-                disabled={state.phase === 'saving'}
+                disabled={state.phase === 'saving' || hardBlocked}
                 onClick={saveDraftLocal}
               >
                 存本地草稿
@@ -2679,7 +2805,7 @@ function AiCurveModal({ onClose, onSave, onSaveDraft, connected }) {
               <button
                 type='button'
                 className='hoyi-pill-control bg-base-content/5 hover:bg-base-content/10 min-h-12 px-5'
-                disabled={state.phase === 'saving' || feasibilityBlocked || !connected}
+                disabled={state.phase === 'saving' || hardBlocked || !connected}
                 title={connected ? '保存为机器上的新方案' : '未连接咖啡机，连接后可保存到机器'}
                 onClick={save}
               >

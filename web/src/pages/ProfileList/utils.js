@@ -18,6 +18,38 @@ export function normalizeImportedProfile(profile) {
   };
 }
 
+// Gaggiuino `target.curve` enum → GaggiMate transition.type. Gaggiuino uses
+// FLAT / LIN_INCR / LIN_DECR / EASE_IN_OUT (and similar); these must be
+// translated here, not passed through and then rejected by strict validation.
+// Unknown names fall back to instant (same as the firmware parser).
+export function mapGaggiuinoCurve(curve) {
+  switch (String(curve ?? '').toUpperCase()) {
+    case 'FLAT':
+    case 'INSTANT':
+      return 'instant';
+    case 'LIN_INCR':
+    case 'LIN_DECR':
+    case 'LINEAR':
+      return 'linear';
+    case 'EASE_IN':
+      return 'ease-in';
+    case 'EASE_OUT':
+      return 'ease-out';
+    case 'EASE_IN_OUT':
+      return 'ease-in-out';
+    default:
+      return 'instant';
+  }
+}
+
+// Older/external machine profiles may omit `type`. Same default as imports
+// (pro when a phases array exists) so paths that copy or re-save an existing
+// machine profile don't hard-fail on a missing legacy field.
+export function ensureProfileType(profile) {
+  if (!profile || typeof profile !== 'object' || profile.type) return profile;
+  return Array.isArray(profile.phases) ? { ...profile, type: 'pro' } : profile;
+}
+
 // Human-readable missing fields for a rejected import file.
 export function profileImportIssues(input) {
   let data;
@@ -103,7 +135,7 @@ function parseJsonProfile(input) {
         targets: [],
         temperature: isPositive(p.waterTemperature) ? p.waterTemperature : 0,
         transition: {
-          type: p.target.curve.toLowerCase().replace('_', '-'),
+          type: mapGaggiuinoCurve(p.target.curve),
           duration: p.target.time / 1000,
           adaptive: true,
         },
